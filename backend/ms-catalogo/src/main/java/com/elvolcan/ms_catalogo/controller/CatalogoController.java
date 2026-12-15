@@ -29,36 +29,25 @@ public class CatalogoController {
 
     @GetMapping
     @Operation(summary = "Obtener todos los productos del catálogo con su stock e imagen para el frontend")
-    public ResponseEntity<List<ProductoCatalogoResponse>> obtenerTodos(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        catalogoService.autenticarConMsAuth(authHeader);
+    public ResponseEntity<List<ProductoCatalogoResponse>> obtenerTodos() {
         return ResponseEntity.ok(catalogoService.obtenerTodos());
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Obtener producto del catálogo por ID")
-    public ResponseEntity<ProductoCatalogoResponse> obtenerPorId(
-            @PathVariable Long id,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        catalogoService.autenticarConMsAuth(authHeader);
+    public ResponseEntity<ProductoCatalogoResponse> obtenerPorId(@PathVariable Long id) {
         return ResponseEntity.ok(catalogoService.obtenerPorId(id));
     }
 
     @GetMapping("/codigo/{codigo}")
     @Operation(summary = "Obtener producto del catálogo por código (incluyendo stock de ms-inventario)")
-    public ResponseEntity<ProductoCatalogoResponse> obtenerPorCodigo(
-            @PathVariable String codigo,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        catalogoService.autenticarConMsAuth(authHeader);
+    public ResponseEntity<ProductoCatalogoResponse> obtenerPorCodigo(@PathVariable String codigo) {
         return ResponseEntity.ok(catalogoService.obtenerPorCodigo(codigo));
     }
 
     @GetMapping("/categoria/{categoria}")
     @Operation(summary = "Obtener productos por categoría")
-    public ResponseEntity<List<ProductoCatalogoResponse>> obtenerPorCategoria(
-            @PathVariable String categoria,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        catalogoService.autenticarConMsAuth(authHeader);
+    public ResponseEntity<List<ProductoCatalogoResponse>> obtenerPorCategoria(@PathVariable String categoria) {
         return ResponseEntity.ok(catalogoService.obtenerPorCategoria(categoria));
     }
 

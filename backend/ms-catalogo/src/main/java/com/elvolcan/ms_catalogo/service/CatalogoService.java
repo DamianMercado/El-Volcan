@@ -18,8 +18,12 @@ import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -55,29 +59,79 @@ public class CatalogoService {
         autenticarConMsAuth(authHeader);
     }
 
-    private ProductoCatalogoResponse enriquecerConInventarioEImagen(ProductoCatalogo producto) {
+    private String normalizarCodigo(String codigo) {
+        return codigo == null ? "" : codigo.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private ProductoCatalogoResponse construirRespuestaConInventario(
+            ProductoCatalogo producto,
+            InventarioExternoResponse inv,
+            boolean errorConexionInventario
+    ) {
         ProductoCatalogoResponse response = catalogoMapper.toResponse(producto);
         response.setImagenEndpoint("/api/v1/catalogo/imagenes/" + producto.getCodigo() + ".webp");
 
-        try {
-            InventarioExternoResponse inv = inventarioClient.obtenerStockPorCodigo(producto.getCodigo());
-            if (inv != null) {
-                response.setStock(inv.getStockActual());
-                response.setMinimo(inv.getStockMinimo());
-                response.setEstadoStock(inv.getEstadoStock());
-            } else {
-                response.setStock(0);
-                response.setMinimo(0);
-                response.setEstadoStock("SIN_STOCK");
-            }
-        } catch (Exception e) {
-            log.warn("No se pudo consultar ms-inventario para el producto {}: {}", producto.getCodigo(), e.getMessage());
+        if (errorConexionInventario) {
             response.setStock(0);
             response.setMinimo(0);
             response.setEstadoStock("SIN_CONEXION_INVENTARIO");
+        } else if (inv != null) {
+            response.setStock(inv.getStockActual());
+            response.setMinimo(inv.getStockMinimo());
+            response.setEstadoStock(inv.getEstadoStock());
+        } else {
+            response.setStock(0);
+            response.setMinimo(0);
+            response.setEstadoStock("SIN_STOCK");
         }
 
         return response;
+    }
+
+    private ProductoCatalogoResponse enriquecerConInventarioEImagen(ProductoCatalogo producto) {
+        try {
+            InventarioExternoResponse inv = inventarioClient.obtenerStockPorCodigo(producto.getCodigo());
+            return construirRespuestaConInventario(producto, inv, false);
+        } catch (Exception e) {
+            log.warn("No se pudo consultar ms-inventario para el producto {}: {}", producto.getCodigo(), e.getMessage());
+            return construirRespuestaConInventario(producto, null, true);
+        }
+    }
+
+    private List<ProductoCatalogoResponse> enriquecerListaConInventarioEImagen(List<ProductoCatalogo> productos) {
+        if (productos.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, InventarioExternoResponse> inventarioPorCodigo = Collections.emptyMap();
+        boolean errorConexionInventario = false;
+
+        try {
+            List<InventarioExternoResponse> todoInventario = inventarioClient.obtenerTodoInventario();
+            if (todoInventario != null && !todoInventario.isEmpty()) {
+                inventarioPorCodigo = todoInventario.stream()
+                        .filter(inv -> inv != null && inv.getCodigoProducto() != null && !inv.getCodigoProducto().isBlank())
+                        .collect(Collectors.toMap(
+                                inv -> normalizarCodigo(inv.getCodigoProducto()),
+                                Function.identity(),
+                                (primero, segundo) -> primero
+                        ));
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo consultar el inventario masivo en ms-inventario: {}", e.getMessage());
+            errorConexionInventario = true;
+        }
+
+        final Map<String, InventarioExternoResponse> mapaFinal = inventarioPorCodigo;
+        final boolean sinConexion = errorConexionInventario;
+
+        return productos.stream()
+                .map(producto -> construirRespuestaConInventario(
+                        producto,
+                        mapaFinal.get(normalizarCodigo(producto.getCodigo())),
+                        sinConexion
+                ))
+                .toList();
     }
 
     private void sincronizarStockConInventario(ProductoCatalogo producto, Integer stock, Integer minimo) {
@@ -117,12 +171,12 @@ public class CatalogoService {
 
     @Transactional(readOnly = true)
     public List<ProductoCatalogoResponse> obtenerTodos() {
-        log.info("Obteniendo catálogo activo con stock desde ms-inventario");
-        return catalogoRepository.findAll()
+        log.info("Obteniendo catálogo activo con stock masivo desde ms-inventario");
+        List<ProductoCatalogo> activos = catalogoRepository.findAll()
                 .stream()
                 .filter(p -> p.getEstado() != EstadoProducto.ELIMINADO)
-                .map(this::enriquecerConInventarioEImagen)
                 .toList();
+        return enriquecerListaConInventarioEImagen(activos);
     }
 
     @Transactional(readOnly = true)
@@ -142,11 +196,11 @@ public class CatalogoService {
 
     @Transactional(readOnly = true)
     public List<ProductoCatalogoResponse> obtenerPorCategoria(String categoria) {
-        return catalogoRepository.findByCategoriaIgnoreCase(categoria.trim())
+        List<ProductoCatalogo> activos = catalogoRepository.findByCategoriaIgnoreCase(categoria.trim())
                 .stream()
                 .filter(p -> p.getEstado() != EstadoProducto.ELIMINADO)
-                .map(this::enriquecerConInventarioEImagen)
                 .toList();
+        return enriquecerListaConInventarioEImagen(activos);
     }
 
     @Transactional

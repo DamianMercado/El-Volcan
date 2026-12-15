@@ -17,6 +17,9 @@ import com.elvolcan.ms_inventario.repository.MovimientoInventarioRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +39,12 @@ public class InventarioService {
     private final AuthClient authClient;
 
     public void autenticarConMsAuth(String authHeader) {
+        Authentication authActual = SecurityContextHolder.getContext().getAuthentication();
+        if (authActual != null
+                && authActual.isAuthenticated()
+                && !(authActual instanceof AnonymousAuthenticationToken)) {
+            return;
+        }
         if (authHeader != null && !authHeader.isBlank()) {
             String token = authHeader.replace("Bearer ", "").trim();
             try {
