@@ -1,14 +1,19 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useFormulario } from '../hooks/useFormulario.js'
 import { RegistrarCuenta } from '../service/sesionService.js'
 import { Campo } from '../components/ui/Campo.jsx'
+import { CampoRutChile } from '../components/ui/CampoRutChile.jsx'
+import { CampoTelefonoChile } from '../components/ui/CampoTelefonoChile.jsx'
+import { CampoComunaChile } from '../components/ui/CampoComunaChile.jsx'
 import { BannerAlerta } from '../components/ui/BannerAlerta.jsx'
+import { EsqueletoProceso } from '../components/ui/Esqueleto.jsx'
 import {
-  EsqueletoFormularioAutenticacion,
-  EsqueletoProceso,
-  useEsperaEsqueleto,
-} from '../components/ui/Esqueleto.jsx'
+  validarRutChileno,
+  formatearRutEnvio,
+  validarTelefonoChileno,
+  formatearTelefonoChileno,
+} from '../utils/validaciones.js'
 
 const PATRON_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const LONGITUD_MINIMA_CLAVE = 6
@@ -16,8 +21,9 @@ const LONGITUD_MINIMA_CLAVE = 6
 const VALORES_INICIALES = {
   nombre: '',
   apellido: '',
-  rut: '',
-  telefono: '',
+  rutCuerpo: '',
+  rutDv: '',
+  telefonoNumero: '',
   direccion: '',
   depto: '',
   comuna: '',
@@ -28,10 +34,33 @@ const VALORES_INICIALES = {
 
 export function Registro() {
   const navigate = useNavigate()
-  const { valores, cambiar, reiniciar } = useFormulario(VALORES_INICIALES)
+  const { valores, cambiar, asignarCampo, reiniciar } =
+    useFormulario(VALORES_INICIALES)
   const [alerta, setAlerta] = useState({ mensaje: '', tipo: '' })
   const [cargando, setCargando] = useState(false)
-  const cargandoVista = useEsperaEsqueleto()
+  const [cuentaCreada, setCuentaCreada] = useState(false)
+  const [tocados, setTocados] = useState({ rut: false, telefono: false })
+  const redireccionRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (redireccionRef.current) {
+        clearTimeout(redireccionRef.current)
+      }
+    }
+  }, [])
+
+  const validacionRut = validarRutChileno(valores.rutCuerpo, valores.rutDv)
+  const validacionTelefono = validarTelefonoChileno(valores.telefonoNumero)
+  const errorRut = tocados.rut && !validacionRut.valido ? validacionRut.mensaje : ''
+  const errorTelefono =
+    tocados.telefono && !validacionTelefono.valido
+      ? validacionTelefono.mensaje
+      : ''
+
+  const marcarTocado = (campo) => {
+    setTocados((prev) => ({ ...prev, [campo]: true }))
+  }
 
   const mostrarAlerta = (mensaje, tipo = 'error') => {
     setAlerta({ mensaje, tipo })
@@ -47,17 +76,18 @@ export function Registro() {
 
     const nombreTrim = valores.nombre.trim()
     const apellidoTrim = valores.apellido.trim()
-    const rutTrim = valores.rut.trim()
-    const telefonoTrim = valores.telefono.trim()
     const direccionTrim = valores.direccion.trim()
     const comunaTrim = valores.comuna.trim()
     const emailTrim = valores.email.trim()
 
+    setTocados({ rut: true, telefono: true })
+
     if (
       !nombreTrim ||
       !apellidoTrim ||
-      !rutTrim ||
-      !telefonoTrim ||
+      !valores.rutCuerpo.trim() ||
+      !valores.rutDv.trim() ||
+      !valores.telefonoNumero.trim() ||
       !direccionTrim ||
       !comunaTrim ||
       !emailTrim ||
@@ -67,6 +97,19 @@ export function Registro() {
       mostrarAlerta('Por favor, completa todos los campos obligatorios.')
       return
     }
+
+    if (!validacionRut.valido) {
+      mostrarAlerta(validacionRut.mensaje)
+      return
+    }
+
+    if (!validacionTelefono.valido) {
+      mostrarAlerta(validacionTelefono.mensaje)
+      return
+    }
+
+    const rutFinal = formatearRutEnvio(valores.rutCuerpo, valores.rutDv)
+    const telefonoFinal = formatearTelefonoChileno(valores.telefonoNumero)
 
     if (!PATRON_CORREO.test(emailTrim)) {
       mostrarAlerta('Por favor, ingresa un correo electrónico válido.')
@@ -91,8 +134,8 @@ export function Registro() {
       const resultado = await RegistrarCuenta({
         nombres: nombreTrim,
         apellidos: apellidoTrim,
-        rut: rutTrim,
-        telefono: telefonoTrim,
+        rut: rutFinal,
+        telefono: telefonoFinal,
         direccion: direccionTrim,
         depto: valores.depto.trim(),
         comuna: comunaTrim,
@@ -102,25 +145,29 @@ export function Registro() {
       })
 
       if (!resultado.exito) {
-        setCargando(false)
         mostrarAlerta(resultado.mensaje, 'error')
         return
       }
 
-      setTimeout(() => {
-        mostrarAlerta('¡Cuenta creada con éxito! Redirigiendo...', 'exito')
-        reiniciar(VALORES_INICIALES)
+      setCuentaCreada(true)
+      reiniciar(VALORES_INICIALES)
+      setTocados({ rut: false, telefono: false })
 
-        setTimeout(() => {
-          navigate('/login')
-        }, 1400)
-      }, 600)
+      redireccionRef.current = setTimeout(() => {
+        navigate('/login', {
+          state: {
+            mensajeExito:
+              '¡Cuenta creada con éxito! Ya puedes iniciar sesión.',
+          },
+        })
+      }, 2000)
     } catch (err) {
-      setCargando(false)
       mostrarAlerta(
         err?.message || 'No se pudo completar el registro.',
         'error'
       )
+    } finally {
+      setCargando(false)
     }
   }
 
@@ -136,10 +183,11 @@ export function Registro() {
           </p>
         </div>
 
-        {cargandoVista ? (
-          <EsqueletoFormularioAutenticacion filas={6} />
-        ) : (
-          <form onSubmit={enviarFormulario} className="flex flex-col gap-4">
+        <form
+          onSubmit={enviarFormulario}
+          noValidate
+          className="flex flex-col gap-4"
+        >
           <BannerAlerta mensaje={alerta.mensaje} tipo={alerta.tipo} />
 
           {/* Sección 1: Datos Personales */}
@@ -171,25 +219,22 @@ export function Registro() {
           </div>
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <Campo
+            <CampoRutChile
               id="rut"
-              name="rut"
-              etiqueta="RUT"
-              value={valores.rut}
-              onChange={cambiar}
-              placeholder="12.345.678-9"
-              variante="oscuro"
+              cuerpo={valores.rutCuerpo}
+              dv={valores.rutDv}
+              alCambiarCuerpo={(val) => asignarCampo('rutCuerpo', val)}
+              alCambiarDv={(val) => asignarCampo('rutDv', val)}
+              alPerderFoco={() => marcarTocado('rut')}
+              error={errorRut}
               required
             />
-            <Campo
+            <CampoTelefonoChile
               id="telefono"
-              name="telefono"
-              type="tel"
-              etiqueta="Teléfono de Contacto"
-              value={valores.telefono}
-              onChange={cambiar}
-              placeholder="+56 9 1234 5678"
-              variante="oscuro"
+              numero={valores.telefonoNumero}
+              alCambiarNumero={(val) => asignarCampo('telefonoNumero', val)}
+              alPerderFoco={() => marcarTocado('telefono')}
+              error={errorTelefono}
               required
             />
           </div>
@@ -223,13 +268,12 @@ export function Registro() {
             />
           </div>
 
-          <Campo
+          <CampoComunaChile
             id="comuna"
             name="comuna"
             etiqueta="Comuna / Ciudad"
             value={valores.comuna}
             onChange={cambiar}
-            placeholder="Ej: Puente Alto, La Florida, Santiago..."
             variante="oscuro"
             required
           />
@@ -283,27 +327,68 @@ export function Registro() {
             />
           )}
 
+          {cuentaCreada && (
+            <div
+              role="status"
+              className="flex items-center gap-3 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-4 py-3 text-emerald-100"
+            >
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm"
+                aria-hidden="true"
+              >
+                <svg
+                  className="h-4 w-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={3}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+              </span>
+              <div className="min-w-0">
+                <p className="m-0 text-sm font-bold text-white">
+                  ¡Cuenta creada con éxito!
+                </p>
+                <p className="m-0 text-xs text-emerald-200/90">
+                  Redirigiendo al inicio de sesión...
+                </p>
+              </div>
+            </div>
+          )}
+
           <button
             type="submit"
-            disabled={cargando}
-            className="mt-3 w-full cursor-pointer rounded-xl bg-[#FF4500] py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-[#e03d00] disabled:opacity-60"
+            disabled={cargando || cuentaCreada}
+            className={`mt-3 w-full cursor-pointer rounded-xl py-3.5 text-sm font-bold text-white shadow-lg transition disabled:cursor-not-allowed disabled:opacity-75 ${
+              cuentaCreada
+                ? 'bg-emerald-600'
+                : 'bg-[#FF4500] hover:bg-[#e03d00]'
+            }`}
           >
-            {cargando ? 'Verificando credenciales...' : 'Crear Cuenta'}
+            {cargando
+              ? 'Creando cuenta...'
+              : cuentaCreada
+                ? 'Cuenta creada con éxito'
+                : 'Crear Cuenta'}
           </button>
 
-            <div className="mt-2 border-t border-white/10 pt-4 text-center text-xs text-white/75">
-              <span>
-                ¿Ya tienes una cuenta?{' '}
-                <Link
-                  to="/login"
-                  className="font-semibold text-[#00A8E8] no-underline hover:underline"
-                >
-                  Inicia sesión aquí
-                </Link>
-              </span>
-            </div>
-          </form>
-        )}
+          <div className="mt-2 border-t border-white/10 pt-4 text-center text-xs text-white/75">
+            <span>
+              ¿Ya tienes una cuenta?{' '}
+              <Link
+                to="/login"
+                className="font-semibold text-[#00A8E8] no-underline hover:underline"
+              >
+                Inicia sesión aquí
+              </Link>
+            </span>
+          </div>
+        </form>
       </div>
     </main>
   )

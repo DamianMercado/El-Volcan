@@ -71,7 +71,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/recuperar-clave"
                         ).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout", "/api/v1/auth/refresh").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/validar", "/api/v1/auth/validar-usuario/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/perfil", "/api/v1/auth/validar", "/api/v1/auth/validar-usuario/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/sesiones", "/api/v1/auth/sesiones/**").hasAnyRole("ADMIN", "INTERNAL")
                         .anyRequest().authenticated()
                 )

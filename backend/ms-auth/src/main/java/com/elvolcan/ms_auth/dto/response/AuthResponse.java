@@ -17,7 +17,13 @@ public class AuthResponse {
     private Long id;
     private Long idUsuario;
     private String nombreUsuario;
+    private String nombre;
+    private String apellido;
     private String email;
+    private String rut;
+    private String telefono;
+    private String direccion;
+    private String comuna;
     private String rol;
     private String token;
     private LocalDateTime fechaInicio;
