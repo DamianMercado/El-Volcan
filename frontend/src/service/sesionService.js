@@ -34,7 +34,39 @@ export const IniciarSesion = async ({ correo, email, clave, password }) => {
 
   return {
     token: datos.token,
-    usuario: datos,
+    usuario: {
+      ...datos,
+      nombres: datos.nombres || datos.nombre || '',
+      apellidos: datos.apellidos || datos.apellido || '',
+    },
+  }
+}
+
+export const ObtenerPerfilAutenticado = async (token) => {
+  if (!token) return null
+  const respuesta = await realizarPeticion(Rutas.perfil, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  })
+
+  if (!respuesta.ok) return null
+  const datos = await respuesta.json().catch(() => null)
+  if (!datos) return null
+
+  return {
+    idUsuario: datos.id ?? datos.idUsuario,
+    nombre: datos.nombre || '',
+    nombres: datos.nombre || datos.nombres || '',
+    apellido: datos.apellido || '',
+    apellidos: datos.apellido || datos.apellidos || '',
+    rut: datos.rut || '',
+    telefono: datos.telefono || '',
+    direccion: datos.direccion || '',
+    comuna: datos.comuna || '',
+    email: datos.email || '',
   }
 }
 
@@ -164,7 +196,11 @@ export const RenovarTokenServicio = async (token) => {
 
   return {
     token: datos.token,
-    usuario: datos,
+    usuario: {
+      ...datos,
+      nombres: datos.nombres || datos.nombre || '',
+      apellidos: datos.apellidos || datos.apellido || '',
+    },
   }
 }
 
