@@ -104,7 +104,25 @@ public class AuthService {
 
         SesionAuth guardada = sesionAuthRepository.save(sesion);
         log.info("Sesión JWT creada exitosamente en ms-auth con ID: {}", guardada.getId());
-        return authMapper.toResponse(guardada);
+        AuthResponse response = authMapper.toResponse(guardada);
+        if (response != null) {
+            response.setNombre(usuario.getNombre());
+            response.setApellido(usuario.getApellido());
+            response.setRut(usuario.getRut());
+            response.setTelefono(usuario.getTelefono());
+            response.setDireccion(usuario.getDireccion());
+            response.setComuna(usuario.getComuna());
+        }
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public UsuarioExternoResponse obtenerPerfilAutenticado(String authHeader) {
+        ValidacionAuthResponse validacion = validarToken(authHeader);
+        if (validacion == null || !validacion.isValido() || validacion.getIdUsuario() == null) {
+            throw new SecurityException("Token JWT inválido o expirado");
+        }
+        return usuarioClient.obtenerUsuarioPorId(validacion.getIdUsuario());
     }
 
     @Transactional

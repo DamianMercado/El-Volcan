@@ -3,6 +3,7 @@ package com.elvolcan.ms_auth.controller;
 import com.elvolcan.ms_auth.dto.request.LoginRequest;
 import com.elvolcan.ms_auth.dto.request.RegistroAuthRequest;
 import com.elvolcan.ms_auth.dto.response.AuthResponse;
+import com.elvolcan.ms_auth.dto.response.UsuarioExternoResponse;
 import com.elvolcan.ms_auth.dto.response.ValidacionAuthResponse;
 import com.elvolcan.ms_auth.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -56,6 +57,17 @@ public class AuthController {
     public ResponseEntity<AuthResponse> registrar(@Valid @RequestBody RegistroAuthRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(authService.registrarYAutenticar(request));
+    }
+
+    @GetMapping("/perfil")
+    @Operation(summary = "Obtener los datos de perfil y despacho del usuario autenticado (JWT)")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Perfil del usuario autenticado"),
+            @ApiResponse(responseCode = "401", description = "No autorizado")
+    })
+    public ResponseEntity<UsuarioExternoResponse> obtenerPerfil(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        return ResponseEntity.ok(authService.obtenerPerfilAutenticado(authHeader));
     }
 
     @GetMapping("/validar")
