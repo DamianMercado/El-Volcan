@@ -3,10 +3,6 @@ import { useLocation, useNavigate, Link } from 'react-router-dom'
 import { obtenerUltimoPedido } from '../service/pedidoService.js'
 import { obtenerSesion } from '../utils/token.js'
 import { EstadoVacio } from '../components/ui/EstadoVacio.jsx'
-import {
-  EsqueletoRecibo,
-  useEsperaEsqueleto,
-} from '../components/ui/Esqueleto.jsx'
 import { ReciboCabecera } from '../components/recibo/ReciboCabecera.jsx'
 import { ReciboTablaItems } from '../components/recibo/ReciboTablaItems.jsx'
 import { ReciboTotales } from '../components/recibo/ReciboTotales.jsx'
@@ -20,10 +16,23 @@ export function PedidoCreado() {
   const [pedido] = useState(() => {
     return location.state?.pedido || obtenerUltimoPedido()
   })
-  const cargandoVista = useEsperaEsqueleto()
+  const [copiado, setCopiado] = useState(false)
 
   const numeroRecibo =
     String(pedido?.id || '').replace(/\D/g, '') || String(pedido?.id || '1')
+  const prefijoRespaldo = pedido?.idUsuario != null ? 'EVR' : 'EVNR'
+  const codigoSeguimiento =
+    pedido?.codigo || `${prefijoRespaldo}-${numeroRecibo.padStart(3, '0')}`
+
+  const copiarCodigoSeguimiento = async () => {
+    try {
+      await navigator.clipboard?.writeText(codigoSeguimiento)
+      setCopiado(true)
+      setTimeout(() => setCopiado(false), 2000)
+    } catch {
+      // Navegador sin permiso de portapapeles
+    }
+  }
 
   const descargarComprobante = () => {
     if (!pedido) return
@@ -54,14 +63,6 @@ export function PedidoCreado() {
   const esTarjetaRepartidor =
     pedido.metodoPago === 'repartidor' && pedido.subMetodoPago === 'tarjeta'
 
-  if (cargandoVista) {
-    return (
-      <main className="min-h-[calc(100vh-140px)] bg-slate-100 px-4 py-8">
-        <EsqueletoRecibo />
-      </main>
-    )
-  }
-
   return (
     <main className="min-h-[calc(100vh-140px)] bg-slate-100 px-4 py-8 print:bg-white print:p-0">
       <div className="mx-auto max-w-4xl">
@@ -72,6 +73,7 @@ export function PedidoCreado() {
           <ReciboCabecera
             pedido={pedido}
             numeroRecibo={numeroRecibo}
+            codigoSeguimiento={codigoSeguimiento}
             esPagado={esPagado}
             esEfectivo={esEfectivo}
           />
@@ -92,13 +94,38 @@ export function PedidoCreado() {
           />
         </article>
 
+        {/* Aviso con código de seguimiento para consultar sin cuenta */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#0A2540]/15 bg-[#0A2540] px-5 py-3.5 text-white shadow-sm print:hidden">
+          <div className="text-xs sm:text-sm">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-[#00A8E8]">
+              Código de seguimiento de tu pedido
+            </span>
+            <p className="m-0 mt-0.5 text-white/85">
+              Guarda el código{' '}
+              <strong className="font-mono text-base font-extrabold text-white">
+                {codigoSeguimiento}
+              </strong>{' '}
+              para consultar el estado de tu despacho sin iniciar sesión.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={copiarCodigoSeguimiento}
+            className="cursor-pointer rounded-lg border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:border-[#00A8E8] hover:bg-white/15"
+          >
+            {copiado ? '¡Código copiado!' : 'Copiar código'}
+          </button>
+        </div>
+
         {/* Acciones de Navegación al final del comprobante */}
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3 print:hidden">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3 print:hidden">
           <button
             type="button"
             className="cursor-pointer rounded-lg bg-[#0A2540] px-5 py-2.5 text-sm font-bold text-white shadow transition hover:bg-[#13385f]"
             onClick={() =>
-              navigate(`/seguimiento/${pedido.id}`, { state: { pedido } })
+              navigate(`/seguimiento/${encodeURIComponent(codigoSeguimiento)}`, {
+                state: { pedido },
+              })
             }
           >
             Seguir mi Pedido
