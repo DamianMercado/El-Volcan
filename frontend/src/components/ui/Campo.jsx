@@ -96,7 +96,12 @@ export const Campo = ({
       )}
       {renderControl()}
       {error ? (
-        <p className="mt-1 text-xs font-medium text-red-600" role="alert">
+        <p
+          className={`mt-1 text-xs font-medium ${
+            esOscuro ? 'text-red-300' : 'text-red-600'
+          }`}
+          role="alert"
+        >
           {error}
         </p>
       ) : null}

@@ -4,13 +4,10 @@ import { useCarrito } from '../context/Carrito.jsx'
 import { TarjetaProducto } from '../components/productos/TarjetaProducto.jsx'
 import { FiltroCategorias } from '../components/productos/FiltroCategorias.jsx'
 import { BannerAlerta } from '../components/ui/BannerAlerta.jsx'
-import {
-  EsqueletoCatalogoProductos,
-  esperarEsqueleto,
-} from '../components/ui/Esqueleto.jsx'
+import { EsqueletoCatalogoProductos } from '../components/ui/Esqueleto.jsx'
 
 export function Productos() {
-  const { agregarAlCarrito } = useCarrito()
+  const { agregarAlCarrito, avisoStock, limpiarAvisoStock } = useCarrito()
   const [listaProductos, setListaProductos] = useState([])
   const [cargando, setCargando] = useState(true)
   const [categoriaActiva, setCategoriaActiva] = useState('todos')
@@ -18,16 +15,14 @@ export function Productos() {
 
   useEffect(() => {
     let montado = true
-    setCargando(true)
-    Promise.all([ListarProductos(), esperarEsqueleto()])
-      .then(([datos]) => {
+    ListarProductos()
+      .then((datos) => {
         if (montado && Array.isArray(datos)) {
           setListaProductos(datos)
           setAvisoError('')
         }
       })
-      .catch(async (err) => {
-        await esperarEsqueleto()
+      .catch((err) => {
         if (montado) {
           setAvisoError(
             err?.message ||
@@ -74,6 +69,13 @@ export function Productos() {
         <BannerAlerta
           mensaje={avisoError}
           tipo="error"
+          className="mx-auto mb-6 max-w-2xl"
+        />
+
+        <BannerAlerta
+          mensaje={avisoStock}
+          tipo="error"
+          alCerrar={limpiarAvisoStock}
           className="mx-auto mb-6 max-w-2xl"
         />
 

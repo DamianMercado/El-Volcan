@@ -31,10 +31,14 @@ const normalizarProducto = (item, idx = 0) => ({
   imagen: item.imagen || '',
 })
 
+const HEADERS_LECTURA_PUBLICA = {
+  Accept: 'application/json',
+}
+
 export const ListarProductos = async () => {
   const respuesta = await realizarPeticion(Rutas.productos, {
     method: 'GET',
-    headers: obtenerHeadersAuth(false),
+    headers: HEADERS_LECTURA_PUBLICA,
   })
 
   const datos = await respuesta.json().catch(() => null)
@@ -53,7 +57,7 @@ export const ListarProductos = async () => {
 export const ObtenerProducto = async (id) => {
   const respuesta = await realizarPeticion(Rutas.producto(id), {
     method: 'GET',
-    headers: obtenerHeadersAuth(false),
+    headers: HEADERS_LECTURA_PUBLICA,
   })
 
   const datos = await respuesta.json().catch(() => ({}))
