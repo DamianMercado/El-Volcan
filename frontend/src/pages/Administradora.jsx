@@ -213,7 +213,7 @@ function ContenidoResumenAdmin() {
               </p>
             </div>
             <span className="mt-3 text-xs font-semibold text-[#2358b9]">
-              Administrar CRUD →
+              Administrar catálogo →
             </span>
           </Link>
         </div>

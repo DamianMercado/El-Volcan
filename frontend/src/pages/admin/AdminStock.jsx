@@ -49,7 +49,7 @@ function ContenidoAdminStock() {
             to="/administradora/productos"
             className="rounded-lg border border-[#c5d1e0] bg-white px-4 py-2 text-sm font-semibold text-[#1d3963] no-underline transition hover:bg-[#eef4fc]"
           >
-            Ir al Catálogo (CRUD)
+            Ir al Catálogo
           </Link>
         }
       />
