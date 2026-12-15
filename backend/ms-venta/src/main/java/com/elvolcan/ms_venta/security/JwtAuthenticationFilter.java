@@ -59,6 +59,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && !internalServiceKey.isBlank()
                 && internalServiceKey.equals(internalHeader);
 
+        String path = request.getRequestURI();
+        boolean esSeguimientoPublico = "GET".equalsIgnoreCase(request.getMethod())
+                && path != null
+                && path.startsWith("/api/v1/ventas/seguimiento/");
+
         String authHeader = request.getHeader("Authorization");
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7).trim();
@@ -72,7 +77,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (claims.getExpiration() != null && claims.getExpiration().after(new Date())) {
                     boolean autorizadoPorMsAuth = true;
                     AuthClient authClient = authClientProvider.getIfAvailable();
-                    if (authClient != null && !esLlamadaInterna) {
+                    if (authClient != null && !esLlamadaInterna && !esSeguimientoPublico) {
                         try {
                             Map<String, Object> validacion = authClient.validarToken(token);
                             if (validacion != null && Boolean.FALSE.equals(validacion.get("valido"))) {

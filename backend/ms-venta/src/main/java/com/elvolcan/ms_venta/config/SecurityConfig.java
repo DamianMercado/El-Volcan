@@ -62,6 +62,8 @@ public class SecurityConfig {
                         .requestMatchers("/doc/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/actuator/health").permitAll()
                         // Permite crear pedidos tanto a clientes autenticados como a compra de invitado en tienda
                         .requestMatchers(HttpMethod.POST, "/api/v1/ventas").permitAll()
+                        // Seguimiento público por código de seguimiento (ej. EV-120) sin requerir sesión
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ventas/seguimiento/**").permitAll()
                         // Seguimiento y consulta propia del cliente autenticado (aislamiento JWT aplicado en servicio)
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/ventas/mis-pedidos",

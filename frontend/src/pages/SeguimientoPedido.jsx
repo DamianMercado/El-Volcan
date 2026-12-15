@@ -1,22 +1,20 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import { useParams, useLocation, useNavigate } from 'react-router-dom'
+import { useParams, useLocation, useNavigate, Link } from 'react-router-dom'
 import { useSesion } from '../context/Sesion.jsx'
 import {
   ListarMisPedidos,
   esPedidoDelUsuario,
+  ObtenerPedidoPorCodigoSeguimiento,
+  normalizarCodigoSeguimiento,
+  obtenerUltimoPedido,
 } from '../service/pedidoService.js'
 import { ListarRepartidores } from '../service/inventarioService.js'
 import { CabeceraSeguimiento } from '../components/seguimiento/CabeceraSeguimiento.jsx'
-import { TarjetaRepartidorSeguimiento } from '../components/seguimiento/TarjetaRepartidorSeguimiento.jsx'
-import { DetallePedidoSeguimiento } from '../components/seguimiento/DetallePedidoSeguimiento.jsx'
-import { HistorialPedidoSeguimiento } from '../components/seguimiento/HistorialPedidoSeguimiento.jsx'
+import { PedidoActualDesplegable } from '../components/seguimiento/PedidoActualDesplegable.jsx'
 import { ListaPedidosPaginable } from '../components/seguimiento/ListaPedidosPaginable.jsx'
 import { EstadoVacio } from '../components/ui/EstadoVacio.jsx'
 import { BannerAlerta } from '../components/ui/BannerAlerta.jsx'
-import {
-  EsqueletoSeguimiento,
-  esperarEsqueleto,
-} from '../components/ui/Esqueleto.jsx'
+import { EsqueletoSeguimiento } from '../components/ui/Esqueleto.jsx'
 
 export function SeguimientoPedido() {
   const { id: idRuta } = useParams()
@@ -24,12 +22,26 @@ export function SeguimientoPedido() {
   const navigate = useNavigate()
   const { usuario } = useSesion()
 
+  const pedidoInicialState = location.state?.pedido || null
+
   const [pedidos, setPedidos] = useState([])
   const [repartidores, setRepartidores] = useState([])
   const [pedidoSeleccionadoId, setPedidoSeleccionadoId] = useState(
-    () => idRuta || location.state?.pedido?.id || ''
+    () => idRuta || pedidoInicialState?.id || ''
   )
-  const [cargando, setCargando] = useState(() => Boolean(usuario))
+  const [pedidoInvitado, setPedidoInvitado] = useState(() =>
+    !usuario ? pedidoInicialState : null
+  )
+  const [codigoConsulta, setCodigoConsulta] = useState(() =>
+    idRuta
+      ? normalizarCodigoSeguimiento(idRuta)
+      : normalizarCodigoSeguimiento(pedidoInicialState?.codigo || '')
+  )
+  const [ultimoPedidoLocal] = useState(() => obtenerUltimoPedido())
+  const [cargando, setCargando] = useState(() =>
+    Boolean(usuario || (!usuario && idRuta && !pedidoInicialState))
+  )
+  const [buscandoCodigo, setBuscandoCodigo] = useState(false)
   const [actualizando, setActualizando] = useState(false)
   const [error, setError] = useState('')
 
@@ -61,6 +73,7 @@ export function SeguimientoPedido() {
     }
   }, [usuario])
 
+  // Carga para cliente autenticado
   useEffect(() => {
     if (!usuario) {
       return
@@ -68,8 +81,8 @@ export function SeguimientoPedido() {
 
     let montado = true
 
-    Promise.all([obtenerDatosSeguimiento(), esperarEsqueleto()])
-      .then(([{ listaFinal, listaRepartidores }]) => {
+    obtenerDatosSeguimiento()
+      .then(({ listaFinal, listaRepartidores }) => {
         if (!montado) return
         setError('')
         setPedidos(listaFinal)
@@ -88,8 +101,7 @@ export function SeguimientoPedido() {
           setPedidoSeleccionadoId('')
         }
       })
-      .catch(async (err) => {
-        await esperarEsqueleto()
+      .catch((err) => {
         if (!montado) return
         setPedidos([])
         setPedidoSeleccionadoId('')
@@ -107,13 +119,99 @@ export function SeguimientoPedido() {
     }
   }, [usuario, obtenerDatosSeguimiento, idRuta])
 
+  // Carga por código de seguimiento para usuario invitado (sin sesión)
+  useEffect(() => {
+    if (usuario || !idRuta) {
+      return
+    }
+
+    let montado = true
+    const coincideState =
+      pedidoInicialState &&
+      (String(pedidoInicialState.id) === String(idRuta) ||
+        normalizarCodigoSeguimiento(pedidoInicialState.codigo) ===
+          normalizarCodigoSeguimiento(idRuta))
+
+    const codigoObjetivo = coincideState
+      ? normalizarCodigoSeguimiento(pedidoInicialState.codigo || idRuta)
+      : normalizarCodigoSeguimiento(idRuta)
+
+    ObtenerPedidoPorCodigoSeguimiento(codigoObjetivo)
+      .then((pedidoServidor) => {
+        if (!montado) return
+        setError('')
+        setPedidoInvitado(pedidoServidor)
+        setCodigoConsulta(pedidoServidor.codigo || codigoObjetivo)
+      })
+      .catch((err) => {
+        if (!montado) return
+        if (coincideState && err?.status !== 404 && err?.status !== 403) {
+          setPedidoInvitado(pedidoInicialState)
+          setCodigoConsulta(pedidoInicialState.codigo || codigoObjetivo)
+        } else {
+          setPedidoInvitado(null)
+          setError(
+            err?.message ||
+              `No encontramos un pedido con el código ${codigoObjetivo}.`
+          )
+        }
+      })
+      .finally(() => {
+        if (montado) setCargando(false)
+      })
+
+    return () => {
+      montado = false
+    }
+  }, [usuario, idRuta, pedidoInicialState])
+
+  const consultarPedidoPorCodigo = async (codigoRaw) => {
+    const codigoLimpio = normalizarCodigoSeguimiento(codigoRaw)
+    if (!codigoLimpio) {
+      setError('Ingresa un código de seguimiento válido (ej. EVNR-001).')
+      return
+    }
+
+    setBuscandoCodigo(true)
+    setError('')
+    try {
+      const encontrado = await ObtenerPedidoPorCodigoSeguimiento(codigoLimpio)
+      setPedidoInvitado(encontrado)
+      setCodigoConsulta(encontrado.codigo || codigoLimpio)
+      navigate(
+        `/seguimiento/${encodeURIComponent(encontrado.codigo || codigoLimpio)}`,
+        { replace: true }
+      )
+    } catch (err) {
+      setError(
+        err?.message ||
+          `No encontramos un pedido con el código ${codigoLimpio}.`
+      )
+    } finally {
+      setBuscandoCodigo(false)
+    }
+  }
+
+  const manejarEnvioCodigo = (e) => {
+    e.preventDefault()
+    void consultarPedidoPorCodigo(codigoConsulta)
+  }
+
   const actualizarEstado = async () => {
     setActualizando(true)
     setError('')
     try {
-      const { listaFinal, listaRepartidores } = await obtenerDatosSeguimiento()
-      setPedidos(listaFinal)
-      setRepartidores(listaRepartidores)
+      if (usuario) {
+        const { listaFinal, listaRepartidores } =
+          await obtenerDatosSeguimiento()
+        setPedidos(listaFinal)
+        setRepartidores(listaRepartidores)
+      } else if (pedidoInvitado?.codigo) {
+        const actualizado = await ObtenerPedidoPorCodigoSeguimiento(
+          pedidoInvitado.codigo
+        )
+        setPedidoInvitado(actualizado)
+      }
     } catch (err) {
       setError(
         err?.message ||
@@ -162,7 +260,7 @@ export function SeguimientoPedido() {
     return pedidosFiltrados.slice(inicio, inicio + tamanoPagina)
   }, [pedidosFiltrados, paginaSegura, tamanoPagina])
 
-  const pedidoActivo = useMemo(() => {
+  const pedidoActivoUsuario = useMemo(() => {
     if (pedidos.length === 0) return null
     const buscado = idRuta || pedidoSeleccionadoId
     return (
@@ -173,6 +271,8 @@ export function SeguimientoPedido() {
       ) || pedidos[0]
     )
   }, [pedidos, idRuta, pedidoSeleccionadoId])
+
+  const pedidoActivo = usuario ? pedidoActivoUsuario : pedidoInvitado
 
   const seleccionarPedido = (pedido) => {
     if (!pedido) return
@@ -195,32 +295,109 @@ export function SeguimientoPedido() {
     setPaginaActual(1)
   }
 
-  if (usuario && cargando) {
+  if (cargando) {
     return (
-      <main className="min-h-[calc(100vh-140px)] bg-[#f4f7fb] px-4 py-7 md:px-6">
+      <main className="min-h-[calc(100vh-140px)] bg-gradient-to-b from-[#0A2540] to-[#113a63] px-4 py-7 md:px-6">
         <EsqueletoSeguimiento />
       </main>
     )
   }
 
-  if (!usuario || !pedidoActivo) {
+  // Vista sin sesión y sin pedido cargado: buscador por código de seguimiento
+  if (!usuario && !pedidoActivo) {
     return (
-      <main className="flex min-h-[calc(100vh-140px)] items-center justify-center bg-[#f4f7fb] p-6">
+      <main className="flex min-h-[calc(100vh-140px)] items-center justify-center bg-gradient-to-b from-[#0A2540] to-[#113a63] px-4 py-10">
+        <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0A2540]/90 p-7 shadow-2xl backdrop-blur-md md:p-8">
+          <div className="mb-6 text-center">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#00A8E8]">
+              Seguimiento sin cuenta
+            </span>
+            <h1 className="mt-1.5 text-2xl font-extrabold text-white md:text-3xl">
+              Sigue tu Pedido
+            </h1>
+            <p className="mt-1.5 text-sm text-white/70">
+              Ingresa el código de seguimiento de tu boleta (ej. EVNR-001) para
+              consultar el estado de tu despacho en vivo.
+            </p>
+          </div>
+
+          {error && <BannerAlerta mensaje={error} tipo="error" className="mb-4" />}
+
+          <form onSubmit={manejarEnvioCodigo} className="flex flex-col gap-4">
+            <div>
+              <label
+                htmlFor="codigo-seguimiento"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-white/90"
+              >
+                Código de seguimiento
+              </label>
+              <input
+                id="codigo-seguimiento"
+                type="text"
+                value={codigoConsulta}
+                onChange={(e) =>
+                  setCodigoConsulta(e.target.value.toUpperCase())
+                }
+                placeholder="Ej: EVNR-001"
+                autoComplete="off"
+                className="w-full rounded-lg border border-white/20 bg-white/10 px-3.5 py-2.5 font-mono text-sm font-semibold uppercase text-white placeholder-white/45 transition focus:border-[#00A8E8] focus:ring-2 focus:ring-[#00A8E8]/25 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={buscandoCodigo}
+              className="w-full cursor-pointer rounded-xl bg-[#FF4500] py-3 text-sm font-bold text-white shadow-lg transition hover:bg-[#e03d00] disabled:opacity-60"
+            >
+              {buscandoCodigo ? 'Buscando pedido...' : 'Seguir Pedido'}
+            </button>
+          </form>
+
+          {ultimoPedidoLocal?.codigo && !ultimoPedidoLocal?.idUsuario && (
+            <div className="mt-4 rounded-xl border border-[#00A8E8]/30 bg-[#00A8E8]/10 px-3.5 py-2.5 text-xs text-white/85">
+              <span>Último pedido realizado en este navegador: </span>
+              <button
+                type="button"
+                onClick={() =>
+                  void consultarPedidoPorCodigo(ultimoPedidoLocal.codigo)
+                }
+                className="cursor-pointer font-mono font-bold text-[#00A8E8] underline hover:text-white"
+              >
+                {ultimoPedidoLocal.codigo}
+              </button>
+            </div>
+          )}
+
+          <div className="mt-6 border-t border-white/15 pt-5 text-center">
+            <p className="m-0 text-xs text-white/70">
+              ¿Tienes una cuenta? Inicia sesión para ver todo tu historial de
+              pedidos.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              className="mt-3 w-full cursor-pointer rounded-xl border border-white/20 bg-white/10 py-2.5 text-xs font-bold text-white transition hover:border-[#00A8E8] hover:bg-white/15"
+            >
+              Iniciar Sesión
+            </button>
+          </div>
+        </div>
+      </main>
+    )
+  }
+
+  // Vista autenticada sin pedidos registrados
+  if (usuario && !pedidoActivo) {
+    return (
+      <main className="flex min-h-[calc(100vh-140px)] items-center justify-center bg-gradient-to-b from-[#0A2540] to-[#113a63] p-6">
         <div className="w-full max-w-md">
           {error && <BannerAlerta mensaje={error} tipo="error" className="mb-4" />}
           <EstadoVacio
-            titulo={
-              usuario
-                ? 'Aún no tienes pedidos registrados'
-                : 'Inicia sesión para ver tus pedidos'
-            }
-            descripcion={
-              usuario
-                ? 'Cuando realices un pedido de gas o accesorios, podrás seguir su despacho en vivo desde aquí.'
-                : 'Ingresa con tu cuenta de cliente para consultar el estado y seguimiento de tus despachos.'
-            }
-            textoBoton={usuario ? 'Ir al Catálogo de Productos' : 'Iniciar Sesión'}
-            alAccionar={() => navigate(usuario ? '/productos' : '/login')}
+            titulo="Aún no tienes pedidos registrados"
+            descripcion="Cuando realices un pedido de gas o accesorios, podrás seguir su despacho en vivo desde aquí."
+            textoBoton="Ir al Catálogo de Productos"
+            alAccionar={() => navigate('/productos')}
+            variante="oscuro"
           />
         </div>
       </main>
@@ -228,19 +405,19 @@ export function SeguimientoPedido() {
   }
 
   return (
-    <main className="min-h-[calc(100vh-140px)] bg-[#f4f7fb] pb-10">
-      {/* Barra superior con selector "Tus pedidos:" */}
-      <div className="border-b border-slate-200 bg-white">
+    <main className="min-h-[calc(100vh-140px)] bg-gradient-to-b from-[#0A2540] to-[#113a63] pb-12 text-white">
+      {/* Barra superior: Actualizar estado + selector "Tus pedidos:" (autenticado) o buscador por código (invitado) */}
+      <div className="border-b border-white/15 bg-[#0A2540]/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 md:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={actualizarEstado}
               disabled={actualizando}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#2358b9] hover:text-[#2358b9] disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:border-[#00A8E8] hover:bg-white/15 disabled:opacity-60"
             >
               <svg
-                className={`h-3.5 w-3.5 ${actualizando ? 'animate-spin' : ''}`}
+                className={`h-3.5 w-3.5 text-[#00A8E8] ${actualizando ? 'animate-spin' : ''}`}
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -257,31 +434,73 @@ export function SeguimientoPedido() {
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <label
-              htmlFor="selector-tus-pedidos"
-              className="text-sm font-medium text-slate-500"
+          {usuario ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label
+                htmlFor="selector-tus-pedidos"
+                className="text-sm font-medium text-white/75"
+              >
+                Tus pedidos:
+              </label>
+              <select
+                id="selector-tus-pedidos"
+                value={String(pedidoActivo.id)}
+                onChange={(e) => {
+                  const elegido = pedidos.find(
+                    (p) => String(p.id) === e.target.value
+                  )
+                  if (elegido) seleccionarPedido(elegido)
+                }}
+                className="min-w-[250px] cursor-pointer rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition focus:border-[#00A8E8] focus:ring-2 focus:ring-[#00A8E8]/25 focus:outline-none"
+              >
+                {pedidos.map((p) => (
+                  <option
+                    key={p.id}
+                    value={String(p.id)}
+                    className="bg-[#0A2540] text-white"
+                  >
+                    {`${p.codigo} — ${p.estado} (${p.fecha})`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <form
+              onSubmit={manejarEnvioCodigo}
+              className="flex flex-wrap items-center gap-2"
             >
-              Tus pedidos:
-            </label>
-            <select
-              id="selector-tus-pedidos"
-              value={String(pedidoActivo.id)}
-              onChange={(e) => {
-                const elegido = pedidos.find(
-                  (p) => String(p.id) === e.target.value
-                )
-                if (elegido) seleccionarPedido(elegido)
-              }}
-              className="min-w-[250px] cursor-pointer rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#0A2540] shadow-xs transition focus:border-[#2358b9] focus:outline-none"
-            >
-              {pedidos.map((p) => (
-                <option key={p.id} value={String(p.id)}>
-                  {`${p.codigo} — ${p.estado} (${p.fecha})`}
-                </option>
-              ))}
-            </select>
-          </div>
+              <label
+                htmlFor="codigo-seguimiento-barra"
+                className="text-xs font-medium text-white/75"
+              >
+                Código de seguimiento:
+              </label>
+              <input
+                id="codigo-seguimiento-barra"
+                type="text"
+                value={codigoConsulta}
+                onChange={(e) =>
+                  setCodigoConsulta(e.target.value.toUpperCase())
+                }
+                placeholder="EVNR-001"
+                autoComplete="off"
+                className="w-36 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 font-mono text-xs font-semibold uppercase text-white placeholder-white/45 transition focus:border-[#00A8E8] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={buscandoCodigo}
+                className="cursor-pointer rounded-xl bg-[#FF4500] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#e03d00] disabled:opacity-60"
+              >
+                {buscandoCodigo ? 'Buscando...' : 'Buscar'}
+              </button>
+              <Link
+                to="/login"
+                className="ml-1 text-xs font-semibold text-[#00A8E8] no-underline hover:underline"
+              >
+                Iniciar sesión
+              </Link>
+            </form>
+          )}
         </div>
       </div>
 
@@ -292,35 +511,32 @@ export function SeguimientoPedido() {
         {/* Tarjeta superior de Seguimiento en vivo + 4 pasos */}
         <CabeceraSeguimiento pedido={pedidoActivo} />
 
-        {/* Grilla inferior: Lista paginable + Tarjetas laterales de detalle */}
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7 xl:col-span-8">
-            <ListaPedidosPaginable
-              pedidos={pedidosPaginados}
-              pedidoSeleccionadoId={pedidoActivo.id}
-              filtroEstado={filtroEstado}
-              busqueda={busqueda}
-              paginaActual={paginaSegura}
-              tamanoPagina={tamanoPagina}
-              totalElementos={totalElementos}
-              totalPaginas={totalPaginas}
-              alCambiarFiltro={cambiarFiltroEstado}
-              alCambiarBusqueda={cambiarBusqueda}
-              alCambiarPagina={setPaginaActual}
-              alCambiarTamanoPagina={cambiarTamanoPagina}
-              alSeleccionarPedido={seleccionarPedido}
-            />
-          </div>
+        {/* Bloque desplegable 1: Pedido Actual (Repartidor, Detalle e Historial de izquierda a derecha) */}
+        <PedidoActualDesplegable
+          pedido={pedidoActivo}
+          repartidores={repartidores}
+          abiertoInicial
+        />
 
-          <aside className="flex flex-col gap-5 lg:col-span-5 xl:col-span-4">
-            <TarjetaRepartidorSeguimiento
-              pedido={pedidoActivo}
-              repartidores={repartidores}
-            />
-            <DetallePedidoSeguimiento pedido={pedidoActivo} />
-            <HistorialPedidoSeguimiento pedido={pedidoActivo} />
-          </aside>
-        </div>
+        {/* Bloque desplegable 2: Todos Mis Pedidos (solo para clientes con sesión iniciada) */}
+        {usuario && (
+          <ListaPedidosPaginable
+            pedidos={pedidosPaginados}
+            pedidoSeleccionadoId={pedidoActivo.id}
+            filtroEstado={filtroEstado}
+            busqueda={busqueda}
+            paginaActual={paginaSegura}
+            tamanoPagina={tamanoPagina}
+            totalElementos={totalElementos}
+            totalPaginas={totalPaginas}
+            alCambiarFiltro={cambiarFiltroEstado}
+            alCambiarBusqueda={cambiarBusqueda}
+            alCambiarPagina={setPaginaActual}
+            alCambiarTamanoPagina={cambiarTamanoPagina}
+            alSeleccionarPedido={seleccionarPedido}
+            abiertoInicial={false}
+          />
+        )}
       </div>
     </main>
   )

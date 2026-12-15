@@ -15,6 +15,12 @@ public interface VentaRepository extends MongoRepository<Venta, Long> {
 
     Optional<Venta> findByCodigoVenta(String codigoVenta);
 
+    Optional<Venta> findByCodigoVentaIgnoreCase(String codigoVenta);
+
+    boolean existsByCodigoVentaIgnoreCase(String codigoVenta);
+
+    List<Venta> findByCodigoVentaStartingWithIgnoreCase(String prefijo);
+
     List<Venta> findByIdUsuario(Long idUsuario);
 
     List<Venta> findByEmailIgnoreCase(String email);
