@@ -25,16 +25,10 @@ export const Layout = () => {
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F9FC]">
       <Navbar />
-      <main
-        className={
-          esRutaAdmin
-            ? 'mx-auto w-full max-w-[1120px] flex-1 px-4 py-6 sm:px-6'
-            : 'flex flex-1 flex-col'
-        }
-      >
+      <main className="flex flex-1 flex-col">
         <Outlet />
       </main>
-      <Footer />
+      {!esRutaAdmin && <Footer />}
     </div>
   )
 }

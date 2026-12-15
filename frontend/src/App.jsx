@@ -16,6 +16,11 @@ import { RecuperarContrasena } from './pages/RecuperarContrasena.jsx'
 import { Administradora } from './pages/Administradora.jsx'
 import { AdminProductosLista } from './pages/AdminProductosLista.jsx'
 import { AdminProductoFormulario } from './pages/AdminProductoFormulario.jsx'
+import { AdminStock } from './pages/admin/AdminStock.jsx'
+import { AdminPedidos } from './pages/admin/AdminPedidos.jsx'
+import { AdminRepartidores } from './pages/admin/AdminRepartidores.jsx'
+import { AdminSolicitarStock } from './pages/admin/AdminSolicitarStock.jsx'
+import { AdminLayout } from './components/admin/AdminLayout.jsx'
 import { Repartidor } from './pages/Repartidor.jsx'
 
 export function App() {
@@ -56,21 +61,24 @@ export function App() {
                 />
               </Route>
 
-              {/* Rutas protegidas del flujo de Administración (JWT + Rol Admin) */}
+              {/* Rutas protegidas del flujo de Administración (JWT + Rol Admin + Panel Lateral) */}
               <Route element={<RutaPrivada roles={['admin']} />}>
-                <Route path="/administradora" element={<Administradora />} />
-                <Route
-                  path="/administradora/productos"
-                  element={<AdminProductosLista />}
-                />
-                <Route
-                  path="/administradora/productos/nuevo"
-                  element={<AdminProductoFormulario />}
-                />
-                <Route
-                  path="/administradora/productos/:id/editar"
-                  element={<AdminProductoFormulario />}
-                />
+                <Route path="/administradora" element={<AdminLayout />}>
+                  <Route index element={<Administradora />} />
+                  <Route path="stock" element={<AdminStock />} />
+                  <Route path="pedidos" element={<AdminPedidos />} />
+                  <Route path="repartidores" element={<AdminRepartidores />} />
+                  <Route path="reposicion" element={<AdminSolicitarStock />} />
+                  <Route path="productos" element={<AdminProductosLista />} />
+                  <Route
+                    path="productos/nuevo"
+                    element={<AdminProductoFormulario />}
+                  />
+                  <Route
+                    path="productos/:id/editar"
+                    element={<AdminProductoFormulario />}
+                  />
+                </Route>
               </Route>
 
               <Route path="*" element={<Navigate to="/" replace />} />
