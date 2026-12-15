@@ -1,4 +1,7 @@
 import { Campo } from '../ui/Campo'
+import { CampoTelefonoChile } from '../ui/CampoTelefonoChile'
+import { CampoComunaChile } from '../ui/CampoComunaChile'
+import { extraerDigitosTelefonoChileno } from '../../utils/validaciones'
 
 const estiloInputOscuro =
   'w-full rounded-lg border border-white/20 bg-white/10 px-3.5 py-2.5 text-sm text-white placeholder:text-white/45 outline-none focus:border-[#00A8E8] focus:ring-2 focus:ring-[#00A8E8]/25'
@@ -8,6 +11,8 @@ export function FormularioDespacho({
   alCambiarNombre,
   telefonoCliente,
   alCambiarTelefono,
+  errorTelefono = '',
+  alPerderFocoTelefono,
   direccion1,
   alCambiarDireccion1,
   direccion2,
@@ -34,21 +39,15 @@ export function FormularioDespacho({
           />
         </Campo>
 
-        <Campo
+        <CampoTelefonoChile
           id="telefono-cliente"
           etiqueta="Teléfono de Contacto"
-          variante="oscuro"
-        >
-          <input
-            type="tel"
-            id="telefono-cliente"
-            placeholder="+56 9 1234 5678"
-            value={telefonoCliente}
-            onChange={(e) => alCambiarTelefono(e.target.value)}
-            className={estiloInputOscuro}
-            required
-          />
-        </Campo>
+          numero={extraerDigitosTelefonoChileno(telefonoCliente)}
+          alCambiarNumero={alCambiarTelefono}
+          alPerderFoco={alPerderFocoTelefono}
+          error={errorTelefono}
+          required
+        />
       </div>
 
       <Campo
@@ -83,21 +82,15 @@ export function FormularioDespacho({
           />
         </Campo>
 
-        <Campo
+        <CampoComunaChile
           id="comuna-despacho"
+          name="comuna"
           etiqueta="Comuna / Ciudad"
+          value={comuna}
+          onChange={(e) => alCambiarComuna(e.target.value)}
           variante="oscuro"
-        >
-          <input
-            type="text"
-            id="comuna-despacho"
-            placeholder="Ej: Puente Alto, La Florida"
-            value={comuna}
-            onChange={(e) => alCambiarComuna(e.target.value)}
-            className={estiloInputOscuro}
-            required
-          />
-        </Campo>
+          required
+        />
       </div>
     </div>
   )

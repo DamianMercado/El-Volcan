@@ -1,9 +1,15 @@
 export function ReciboCabecera({
   pedido,
   numeroRecibo,
+  codigoSeguimiento,
   esPagado,
   esEfectivo,
 }) {
+  const prefijoRespaldo = pedido?.idUsuario != null ? 'EVR' : 'EVNR'
+  const codigoVisible =
+    codigoSeguimiento ||
+    pedido?.codigo ||
+    `${prefijoRespaldo}-${String(numeroRecibo || '0').padStart(3, '0')}`
   return (
     <>
       {/* 1. Encabezado principal */}
@@ -40,6 +46,14 @@ export function ReciboCabecera({
                 </td>
                 <td className="px-3 py-2 text-right font-extrabold text-[#FF4500]">
                   {numeroRecibo}
+                </td>
+              </tr>
+              <tr className="border-b border-slate-200">
+                <td className="bg-slate-100 px-3 py-2 font-bold text-[#0A2540]">
+                  CÓDIGO SEGUIMIENTO
+                </td>
+                <td className="px-3 py-2 text-right font-extrabold text-[#2358b9]">
+                  {codigoVisible}
                 </td>
               </tr>
               <tr className="border-b border-slate-200">

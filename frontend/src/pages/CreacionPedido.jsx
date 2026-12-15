@@ -1,16 +1,22 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCarrito } from '../context/Carrito.jsx'
-import { obtenerSesion } from '../utils/token.js'
+import {
+  obtenerSesion,
+  guardarSesion,
+  LeerToken,
+} from '../utils/token.js'
+import { ObtenerPerfilAutenticado } from '../service/sesionService.js'
 import { crearNuevoPedido } from '../service/pedidoService.js'
 import { formatearPesos } from '../utils/formato.js'
+import {
+  extraerDigitosTelefonoChileno,
+  validarTelefonoChileno,
+  formatearTelefonoChileno,
+} from '../utils/validaciones.js'
 import { BannerAlerta } from '../components/ui/BannerAlerta.jsx'
 import { EstadoVacio } from '../components/ui/EstadoVacio.jsx'
-import {
-  EsqueletoCreacionPedido,
-  EsqueletoProceso,
-  useEsperaEsqueleto,
-} from '../components/ui/Esqueleto.jsx'
+import { EsqueletoProceso } from '../components/ui/Esqueleto.jsx'
 import { ItemCarrito } from '../components/pedido/ItemCarrito.jsx'
 import { TarjetaDireccionCuenta } from '../components/pedido/TarjetaDireccionCuenta.jsx'
 import { FormularioDespacho } from '../components/pedido/FormularioDespacho.jsx'
@@ -27,17 +33,24 @@ export function CreacionPedido() {
     total,
   } = useCarrito()
 
-  const usuario = obtenerSesion()
+  const [usuario, setUsuario] = useState(() => obtenerSesion())
+  const necesitaHidratarPerfil = Boolean(
+    usuario && LeerToken() && (!usuario.direccion || !usuario.telefono)
+  )
+  const [cargandoPerfil, setCargandoPerfil] = useState(necesitaHidratarPerfil)
 
   // Estados de datos del cliente
   const [nombreCliente, setNombreCliente] = useState(
     usuario
-      ? `${usuario.nombres || usuario.nombre || ''} ${usuario.apellidos || ''}`.trim()
+      ? `${usuario.nombres || usuario.nombre || ''} ${usuario.apellidos || usuario.apellido || ''}`.trim() ||
+          usuario.nombreUsuario ||
+          ''
       : ''
   )
-  const [telefonoCliente, setTelefonoCliente] = useState(
-    usuario?.telefono || ''
+  const [telefonoCliente, setTelefonoCliente] = useState(() =>
+    extraerDigitosTelefonoChileno(usuario?.telefono || '')
   )
+  const [telefonoTocado, setTelefonoTocado] = useState(false)
 
   // Estados de dirección de entrega
   const [direccion1, setDireccion1] = useState(usuario?.direccion || '')
@@ -45,13 +58,60 @@ export function CreacionPedido() {
   const [comuna, setComuna] = useState(usuario?.comuna || 'Puente Alto')
   const [observacion, setObservacion] = useState('')
 
-  const [usarDirCuenta, setUsarDirCuenta] = useState(() =>
-    Boolean(usuario?.direccion)
-  )
+  // Para usuarios registrados con sesión activa, los campos de despacho permanecen ocultos salvo que elija editarlos
+  const [editandoDespacho, setEditandoDespacho] = useState(false)
   const [metodoPago, setMetodoPago] = useState('')
   const [creandoPedido, setCreandoPedido] = useState(false)
+  const [pedidoConfirmado, setPedidoConfirmado] = useState(null)
   const [alerta, setAlerta] = useState({ mensaje: '', tipo: '' })
-  const cargandoVista = useEsperaEsqueleto()
+  const redireccionRef = useRef(null)
+
+  useEffect(() => {
+    if (!necesitaHidratarPerfil) return undefined
+
+    let montado = true
+    const token = LeerToken()
+
+    ObtenerPerfilAutenticado(token)
+      .then((perfil) => {
+        if (!montado || !perfil) return
+        setUsuario((prev) => {
+          const combinado = { ...(prev || {}), ...perfil }
+          guardarSesion(combinado)
+          return combinado
+        })
+        const nombrePerfil = `${perfil.nombre || ''} ${perfil.apellido || ''}`.trim()
+        if (nombrePerfil) setNombreCliente((prev) => prev || nombrePerfil)
+        if (perfil.telefono) {
+          setTelefonoCliente(
+            (prev) => prev || extraerDigitosTelefonoChileno(perfil.telefono)
+          )
+        }
+        if (perfil.direccion) setDireccion1((prev) => prev || perfil.direccion)
+        if (perfil.comuna) setComuna(perfil.comuna)
+      })
+      .catch(() => {
+        // Si no se puede consultar el perfil, se mantiene la sesión actual
+      })
+      .finally(() => {
+        if (montado) setCargandoPerfil(false)
+      })
+
+    return () => {
+      montado = false
+    }
+  }, [necesitaHidratarPerfil])
+
+  useEffect(() => {
+    return () => {
+      if (redireccionRef.current) {
+        clearTimeout(redireccionRef.current)
+      }
+    }
+  }, [])
+
+  const usarDirCuenta = Boolean(usuario) && !editandoDespacho
+  const mostrarFormularioDespacho = !usuario || editandoDespacho
 
   const confirmarCreacionPedido = async (e) => {
     e.preventDefault()
@@ -73,17 +133,27 @@ export function CreacionPedido() {
     }
 
     let nombreFinal = nombreCliente.trim()
-    let telefonoFinal = telefonoCliente.trim()
+    let telefonoFinal = formatearTelefonoChileno(telefonoCliente)
     const rutFinal = usuario?.rut || ''
     const emailFinal = usuario?.email || usuario?.correo || ''
     let direccionFinal
 
-    if (usarDirCuenta && usuario?.direccion) {
+    if (usarDirCuenta) {
+      if (!usuario?.direccion || !String(usuario.direccion).trim()) {
+        setEditandoDespacho(true)
+        setAlerta({
+          mensaje:
+            'Tu cuenta aún no tiene una dirección guardada. Ingresa tus datos de despacho para continuar.',
+          tipo: 'error',
+        })
+        return
+      }
       nombreFinal =
-        `${usuario.nombres || usuario.nombre || ''} ${usuario.apellidos || ''}`.trim() ||
+        `${usuario.nombres || usuario.nombre || ''} ${usuario.apellidos || usuario.apellido || ''}`.trim() ||
+        usuario.nombreUsuario ||
         'Cliente El Volcán'
       telefonoFinal =
-        usuario.telefono || telefonoCliente.trim() || '+56 9 8765 4321'
+        usuario.telefono || telefonoFinal || '+56 9 8765 4321'
       direccionFinal = `${usuario.direccion}${
         usuario.depto ? `, Depto ${usuario.depto}` : ''
       }, ${usuario.comuna || 'Santiago'}`
@@ -96,14 +166,16 @@ export function CreacionPedido() {
         })
         return
       }
-      if (!telefonoFinal) {
+      const validacionTel = validarTelefonoChileno(telefonoCliente)
+      if (!validacionTel.valido) {
+        setTelefonoTocado(true)
         setAlerta({
-          mensaje:
-            'Por favor, ingresa un teléfono de contacto para que el repartidor pueda coordinar la entrega.',
+          mensaje: validacionTel.mensaje,
           tipo: 'error',
         })
         return
       }
+      telefonoFinal = formatearTelefonoChileno(telefonoCliente)
       if (!direccion1.trim()) {
         setAlerta({
           mensaje:
@@ -162,9 +234,16 @@ export function CreacionPedido() {
           estadoPago: 'pendiente',
         })
 
-        navigate('/pago', {
-          state: { pedido: nuevoPedido },
+        setPedidoConfirmado({
+          codigo: nuevoPedido?.codigo || '',
+          esPagoOnline: true,
         })
+
+        redireccionRef.current = setTimeout(() => {
+          navigate('/pago', {
+            state: { pedido: nuevoPedido },
+          })
+        }, 1400)
         return
       }
 
@@ -201,17 +280,23 @@ export function CreacionPedido() {
           estadoPago: 'pendiente',
         })
 
-        limpiarCarrito()
-
-        navigate('/pedido-creado', {
-          state: { pedido: nuevoPedido },
+        setPedidoConfirmado({
+          codigo: nuevoPedido?.codigo || '',
+          esPagoOnline: false,
         })
+
+        redireccionRef.current = setTimeout(() => {
+          limpiarCarrito()
+          navigate('/pedido-creado', {
+            state: { pedido: nuevoPedido },
+          })
+        }, 1400)
       }
     } catch (err) {
       setAlerta({
         mensaje:
           err?.message ||
-          'No pudimos registrar tu pedido en este momento. Por favor, inténtalo nuevamente en unos instantes.',
+          'No pudimos registrar tu pedido en este momento. Por favor, intenta nuevamente.',
         tipo: 'error',
       })
     } finally {
@@ -220,105 +305,107 @@ export function CreacionPedido() {
   }
 
   return (
-    <main className="flex min-h-[calc(100vh-140px)] items-start justify-center bg-gradient-to-b from-[#0A2540] to-[#113a63] px-4 py-10">
+    <main className="flex min-h-[calc(100vh-140px)] flex-col items-center bg-gradient-to-b from-[#0A2540] to-[#113a63] px-4 py-10">
       <div className="w-full max-w-3xl rounded-2xl border border-white/15 bg-[#0A2540]/90 p-6 shadow-2xl backdrop-blur-md md:p-8">
-        <div className="mb-6 border-b border-white/15 pb-4 text-center">
+        <div className="mb-6 text-center">
           <h1 className="text-2xl font-extrabold text-white md:text-3xl">
-            Crear Pedido de Gas
+            Resumen y Creación de Pedido
           </h1>
           <p className="mt-1 text-sm text-white/70">
-            Revisa tus productos y selecciona el flujo de entrega y pago
+            Revisa tus cilindros, verifica tu dirección y elige cómo deseas
+            pagar
           </p>
         </div>
 
-        <BannerAlerta
-          mensaje={alerta.mensaje}
-          tipo={alerta.tipo}
-          className="mb-5"
-        />
+        <BannerAlerta mensaje={alerta.mensaje} tipo={alerta.tipo} />
 
-        {cargandoVista ? (
-          <EsqueletoCreacionPedido />
-        ) : (
-          <>
-            {/* Sección: Lista de Productos */}
-            <div className="flex flex-1 flex-col">
-              <h2 className="mb-3 text-base font-bold text-[#00A8E8]">
-                {`Detalle de Productos (${carrito.length})`}
-              </h2>
+        {/* Sección: Resumen del Carrito */}
+        <div className="mt-4 flex flex-col gap-3">
+          <h2 className="border-b border-white/15 pb-2 text-base font-bold text-[#00A8E8]">
+            Productos Seleccionados
+          </h2>
 
-              {carrito.length === 0 ? (
-                <EstadoVacio
-                  descripcion="No hay productos en el pedido."
-                  textoBoton="Ir al Catálogo de Productos"
-                  alAccionar={() => navigate('/productos')}
-                  variante="oscuro"
-                />
-              ) : (
-                <>
-                  <div className="flex flex-col gap-2.5">
-                    {carrito.map((item) => (
-                      <ItemCarrito
-                        key={item.producto.codigo}
-                        item={item}
-                        alAumentar={aumentarCantidad}
-                        alDisminuir={disminuirCantidad}
-                        alEliminar={eliminarDelCarrito}
-                      />
-                    ))}
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between rounded-xl border border-[#00A8E8]/30 bg-[#00A8E8]/10 px-4 py-3 text-white">
-                    <span className="text-sm font-semibold">
-                      Total a Pagar:
-                    </span>
-                    <strong className="text-xl font-extrabold text-[#00A8E8]">
-                      {formatearPesos(total)}
-                    </strong>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => navigate('/productos')}
-                    className="mt-3 cursor-pointer self-start text-xs font-semibold text-[#00A8E8] transition hover:underline"
-                  >
-                    ← Seguir agregando más productos
-                  </button>
-                </>
-              )}
-            </div>
-
-            {/* Sección: Datos de Entrega y Pago */}
-            {carrito.length > 0 && (
-              <div className="mt-8 border-t border-white/15 pt-6">
-                <h2 className="mb-4 text-base font-bold text-[#00A8E8]">
-                  Datos de Despacho y Contacto
-                </h2>
-
-                <form
-                  onSubmit={confirmarCreacionPedido}
-                  className="flex flex-col gap-4"
-                >
-                  <TarjetaDireccionCuenta
-                    usuario={usuario}
-                    usarDirCuenta={usarDirCuenta}
-                    alCambiarUsarDirCuenta={setUsarDirCuenta}
+          {carrito.length === 0 ? (
+            <EstadoVacio
+              titulo="Tu pedido está vacío"
+              descripcion="Aún no has agregado cilindros de gas ni accesorios."
+              textoBoton="Explorar Catálogo de Productos"
+              alAccionar={() => navigate('/productos')}
+              variante="oscuro"
+            />
+          ) : (
+            <>
+              <div className="flex flex-col gap-2.5">
+                {carrito.map((item) => (
+                  <ItemCarrito
+                    key={item.producto.id}
+                    item={item}
+                    alAumentar={aumentarCantidad}
+                    alDisminuir={disminuirCantidad}
+                    alEliminar={eliminarDelCarrito}
                   />
+                ))}
+              </div>
 
-                  {(!usarDirCuenta || !usuario?.direccion) && (
-                    <FormularioDespacho
-                      nombreCliente={nombreCliente}
-                      alCambiarNombre={setNombreCliente}
-                      telefonoCliente={telefonoCliente}
-                      alCambiarTelefono={setTelefonoCliente}
-                      direccion1={direccion1}
-                      alCambiarDireccion1={setDireccion1}
-                      direccion2={direccion2}
-                      alCambiarDireccion2={setDireccion2}
-                      comuna={comuna}
-                      alCambiarComuna={setComuna}
-                    />
-                  )}
+              <div className="mt-4 flex items-center justify-between rounded-xl border border-[#00A8E8]/30 bg-[#00A8E8]/10 px-4 py-3 text-white">
+                <span className="text-sm font-semibold">
+                  Total a Pagar:
+                </span>
+                <strong className="text-xl font-extrabold text-[#00A8E8]">
+                  {formatearPesos(total)}
+                </strong>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate('/productos')}
+                className="mt-3 cursor-pointer self-start text-xs font-semibold text-[#00A8E8] transition hover:underline"
+              >
+                ← Seguir agregando más productos
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Sección: Datos de Entrega y Pago */}
+        {carrito.length > 0 && (
+          <div className="mt-8 border-t border-white/15 pt-6">
+            <h2 className="mb-4 text-base font-bold text-[#00A8E8]">
+              Datos de Despacho y Contacto
+            </h2>
+
+            <form
+              onSubmit={confirmarCreacionPedido}
+              className="flex flex-col gap-4"
+            >
+              <TarjetaDireccionCuenta
+                usuario={usuario}
+                editandoDespacho={editandoDespacho}
+                alAlternarEdicion={setEditandoDespacho}
+                cargandoPerfil={cargandoPerfil}
+              />
+
+              {mostrarFormularioDespacho && (
+                <>
+                  <FormularioDespacho
+                    nombreCliente={nombreCliente}
+                    alCambiarNombre={setNombreCliente}
+                    telefonoCliente={telefonoCliente}
+                    alCambiarTelefono={setTelefonoCliente}
+                    errorTelefono={
+                      telefonoTocado &&
+                      !validarTelefonoChileno(telefonoCliente).valido
+                        ? validarTelefonoChileno(telefonoCliente).mensaje
+                        : ''
+                    }
+                    alPerderFocoTelefono={() => setTelefonoTocado(true)}
+                    direccion1={direccion1}
+                    alCambiarDireccion1={setDireccion1}
+                    direccion2={direccion2}
+                    alCambiarDireccion2={setDireccion2}
+                    comuna={comuna}
+                    alCambiarComuna={setComuna}
+                  />
 
                   {/* Observación para el repartidor */}
                   <div className="mt-1 flex flex-col gap-1.5">
@@ -337,32 +424,78 @@ export function CreacionPedido() {
                       className="w-full rounded-lg border border-white/20 bg-white/10 px-3.5 py-2.5 text-sm text-white placeholder-white/45 focus:border-[#00A8E8] focus:outline-none"
                     />
                   </div>
+                </>
+              )}
 
-                  <SelectorMetodoPago
-                    metodoPago={metodoPago}
-                    alCambiarMetodoPago={setMetodoPago}
-                  />
+              <SelectorMetodoPago
+                metodoPago={metodoPago}
+                alCambiarMetodoPago={setMetodoPago}
+              />
 
-                  {creandoPedido && (
-                    <EsqueletoProceso
-                      etiqueta="Registrando tu pedido de gas..."
-                      variante="oscuro"
-                    />
-                  )}
+              {creandoPedido && (
+                <EsqueletoProceso
+                  etiqueta="Registrando tu pedido de gas..."
+                  variante="oscuro"
+                />
+              )}
 
-                  <button
-                    type="submit"
-                    disabled={creandoPedido}
-                    className="mt-2 w-full cursor-pointer rounded-xl bg-[#FF4500] py-3.5 text-base font-bold text-white shadow-lg transition hover:bg-[#e03d00] disabled:cursor-not-allowed disabled:opacity-60"
+              {pedidoConfirmado && (
+                <div
+                  role="status"
+                  className="flex items-center gap-3 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-4 py-3 text-emerald-100"
+                >
+                  <span
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm"
+                    aria-hidden="true"
                   >
-                    {creandoPedido
-                      ? 'Registrando pedido...'
-                      : `Confirmar y Crear Pedido (${formatearPesos(total)})`}
-                  </button>
-                </form>
-              </div>
-            )}
-          </>
+                    <svg
+                      className="h-4 w-4"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={3}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M5 13l4 4L19 7"
+                      />
+                    </svg>
+                  </span>
+                  <div className="min-w-0">
+                    <p className="m-0 text-sm font-bold text-white">
+                      {pedidoConfirmado.codigo
+                        ? `¡Pedido #${pedidoConfirmado.codigo} creado con éxito!`
+                        : '¡Pedido creado con éxito!'}
+                    </p>
+                    <p className="m-0 text-xs text-emerald-200/90">
+                      {pedidoConfirmado.esPagoOnline
+                        ? 'Redirigiendo a pagar en línea...'
+                        : 'Redirigiendo a tu comprobante...'}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={creandoPedido || Boolean(pedidoConfirmado)}
+                className={`mt-2 w-full cursor-pointer rounded-xl py-3.5 text-base font-bold text-white shadow-lg transition disabled:cursor-not-allowed disabled:opacity-75 ${
+                  pedidoConfirmado
+                    ? 'bg-emerald-600'
+                    : 'bg-[#FF4500] hover:bg-[#e03d00]'
+                }`}
+              >
+                {creandoPedido
+                  ? 'Registrando pedido...'
+                  : pedidoConfirmado
+                    ? pedidoConfirmado.esPagoOnline
+                      ? 'Pedido creado · Redirigiendo a pagar...'
+                      : 'Pedido creado con éxito'
+                    : `Confirmar y Crear Pedido (${formatearPesos(total)})`}
+              </button>
+            </form>
+          </div>
         )}
       </div>
     </main>
