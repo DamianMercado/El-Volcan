@@ -892,4 +892,56 @@ describe('Panel lateral de Administración y navegación entre secciones', () =>
     })
     expect(obtenerSesion()).toBeNull()
   })
+
+  it('prohibe al rol admin cualquier ruta fuera de /administradora y lo redirige siempre al panel', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => [],
+    })
+
+    const rutasProhibidas = ['/', '/productos', '/seguimiento', '/pago', '/repartidor']
+
+    for (const ruta of rutasProhibidas) {
+      const { unmount } = render(
+        <SesionProvider>
+          <CarritoProvider>
+            <MemoryRouter initialEntries={[ruta]}>
+              <Routes>
+                <Route element={<RutaPrivada roles={['repartidor']} />}>
+                  <Route path="/repartidor" element={<div>Vista Repartidor</div>} />
+                </Route>
+                <Route element={<Layout />}>
+                  <Route path="/" element={<div>Inicio Tienda</div>} />
+                  <Route path="/productos" element={<div>Catálogo Tienda</div>} />
+                  <Route path="/seguimiento" element={<div>Seguimiento Tienda</div>} />
+                  <Route path="/pago" element={<div>Pasarela Pago</div>} />
+                  <Route element={<RutaPrivada roles={['admin']} />}>
+                    <Route path="/administradora" element={<AdminLayout />}>
+                      <Route index element={<Administradora />} />
+                    </Route>
+                  </Route>
+                </Route>
+              </Routes>
+            </MemoryRouter>
+          </CarritoProvider>
+        </SesionProvider>
+      )
+
+      expect(
+        await screen.findByLabelText('Panel lateral de administración')
+      ).toBeInTheDocument()
+      expect(screen.queryByText('Inicio Tienda')).not.toBeInTheDocument()
+      expect(screen.queryByText('Catálogo Tienda')).not.toBeInTheDocument()
+      expect(screen.queryByText('Seguimiento Tienda')).not.toBeInTheDocument()
+      expect(screen.queryByText('Pasarela Pago')).not.toBeInTheDocument()
+      expect(screen.queryByText('Vista Repartidor')).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Inicio' })
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /Carrito/i })
+      ).not.toBeInTheDocument()
+      unmount()
+    }
+  })
 })

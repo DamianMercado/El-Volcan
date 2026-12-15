@@ -78,6 +78,10 @@ export function App() {
                     path="productos/:id/editar"
                     element={<AdminProductoFormulario />}
                   />
+                  <Route
+                    path="*"
+                    element={<Navigate to="/administradora" replace />}
+                  />
                 </Route>
               </Route>
 

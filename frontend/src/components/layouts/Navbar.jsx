@@ -34,7 +34,10 @@ export const Navbar = () => {
   const cantidadTotal = carrito.reduce((acc, item) => acc + item.cantidad, 0)
   const esAdmin =
     String(usuario?.rol || usuario?.perfil || '').toLowerCase() === 'admin'
-  const enVistaAdmin = location.pathname.startsWith('/administradora')
+  const enVistaAdmin =
+    esAdmin ||
+    location.pathname === '/administradora' ||
+    location.pathname.startsWith('/administradora/')
 
   const irA = (ruta) => {
     setMenuMovilAbierto(false)
