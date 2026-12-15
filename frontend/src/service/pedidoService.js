@@ -88,9 +88,12 @@ const normalizarVenta = (v) => {
       }).format(fechaObj)
     : ''
 
+  const prefijoRespaldo = v.idUsuario != null ? 'EVR' : 'EVNR'
+  const numeroRespaldo = String(v.id ?? '0').padStart(3, '0')
+
   return {
     id: String(v.id ?? ''),
-    codigo: v.codigoVenta || v.codigo || `EV-${v.id}`,
+    codigo: v.codigoVenta || v.codigo || `${prefijoRespaldo}-${numeroRespaldo}`,
     idUsuario: v.idUsuario ?? null,
     idPago: v.idPago ?? null,
     cliente: v.cliente || 'Cliente Particular',
@@ -220,6 +223,41 @@ export async function ListarPedidosUsuario(idUsuario) {
   }
 
   return ordenarPedidosRecientes(datos.map(normalizarVenta))
+}
+
+export const normalizarCodigoSeguimiento = (codigo) =>
+  String(codigo || '')
+    .trim()
+    .replace(/^#+/, '')
+    .toUpperCase()
+
+export async function ObtenerPedidoPorCodigoSeguimiento(codigo) {
+  const codigoLimpio = normalizarCodigoSeguimiento(codigo)
+  if (!codigoLimpio) {
+    throw new Error('Ingresa un código de seguimiento válido (ej. EVNR-001).')
+  }
+
+  const respuesta = await realizarPeticion(
+    Rutas.seguimientoPorCodigo(codigoLimpio),
+    {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    },
+  )
+
+  const datos = await respuesta.json().catch(() => null)
+  if (!respuesta.ok || !datos) {
+    const error = new Error(
+      obtenerMensaje(
+        datos?.mensaje || datos?.message,
+        `No encontramos un pedido con el código ${codigoLimpio}.`,
+      ),
+    )
+    error.status = respuesta.status
+    throw error
+  }
+
+  return normalizarVenta(datos)
 }
 
 export async function ObtenerPedidoPorId(id) {

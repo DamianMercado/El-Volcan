@@ -1,10 +1,11 @@
 # ==============================================================================
 # Docker Compose para AWS EC2 (Subred Pública) usando imagen de Docker Hub
+# Repositorio único: ${DOCKERHUB_USER:-damianmercado}/el-volcan:frontend
 # Conecta internamente por la VPC al puerto 8080 de la instancia EC2 privada
 # ==============================================================================
 services:
   frontend:
-    image: ${DOCKERHUB_USER}/elvolcan-frontend:latest
+    image: ${DOCKERHUB_USER:-damianmercado}/el-volcan:frontend
     container_name: elvolcan-frontend
     ports:
       - "80:80"

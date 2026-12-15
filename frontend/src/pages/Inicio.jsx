@@ -1,9 +1,6 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  BloqueEsqueleto,
-  useEsperaEsqueleto,
-} from '../components/ui/Esqueleto.jsx'
+import { BloqueEsqueleto } from '../components/ui/Esqueleto.jsx'
 
 const bannerDespacho =
   'https://res.cloudinary.com/hsr9lgyw/image/upload/banner-despacho.jpg'
@@ -11,8 +8,12 @@ const bannerDespacho =
 export function Inicio() {
   const navigate = useNavigate()
   const [cargandoBanner, setCargandoBanner] = useState(true)
-  const esperandoEsqueleto = useEsperaEsqueleto()
-  const mostrarEsqueleto = cargandoBanner || esperandoEsqueleto
+
+  const verificarImagenCargada = useCallback((img) => {
+    if (img?.complete) {
+      setCargandoBanner(false)
+    }
+  }, [])
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[#0A2540]">
@@ -22,7 +23,7 @@ export function Inicio() {
         onClick={() => navigate('/productos')}
         aria-label="Haz tu pedido online"
       >
-        {mostrarEsqueleto && (
+        {cargandoBanner && (
           <div className="flex aspect-video max-h-[calc(100vh-64px)] w-full flex-col items-center justify-center p-4 sm:p-6 lg:p-8">
             <BloqueEsqueleto
               variante="oscuro"
@@ -31,12 +32,15 @@ export function Inicio() {
           </div>
         )}
         <img
+          ref={verificarImagenCargada}
           src={bannerDespacho}
           alt="El Volcán: despacho a domicilio de cilindros de gas, reguladores y mangueras"
           onLoad={() => setCargandoBanner(false)}
           onError={() => setCargandoBanner(false)}
           className={`h-auto w-full object-contain transition-opacity duration-300 ${
-            mostrarEsqueleto ? 'hidden' : 'block'
+            cargandoBanner
+              ? 'pointer-events-none absolute inset-0 opacity-0'
+              : 'block opacity-100'
           }`}
         />
       </button>

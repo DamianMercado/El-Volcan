@@ -110,8 +110,9 @@ public class JwtAuthValidator {
             ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
             if (attrs != null) {
                 HttpServletRequest request = attrs.getRequest();
+                boolean esLecturaPublica = "GET".equalsIgnoreCase(request.getMethod());
                 String authHeader = request.getHeader("Authorization");
-                if (authHeader != null && !authHeader.isBlank()) {
+                if (!esLecturaPublica && authHeader != null && !authHeader.isBlank()) {
                     requestTemplate.header("Authorization", authHeader);
                 }
             }

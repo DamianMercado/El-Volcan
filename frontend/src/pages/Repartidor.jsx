@@ -12,10 +12,7 @@ import { TarjetaPedidoRepartidor } from '../components/repartidor/TarjetaPedidoR
 import { DetallePedidoRepartidor } from '../components/repartidor/DetallePedidoRepartidor.jsx'
 import { BarraInferiorRepartidor } from '../components/repartidor/BarraInferiorRepartidor.jsx'
 import { BannerAlerta } from '../components/ui/BannerAlerta.jsx'
-import {
-  EsqueletoRepartidorMovil,
-  esperarEsqueleto,
-} from '../components/ui/Esqueleto.jsx'
+import { EsqueletoRepartidorMovil } from '../components/ui/Esqueleto.jsx'
 
 const normalizarNombre = (texto) =>
   String(texto || '')
@@ -68,15 +65,14 @@ export function Repartidor() {
   useEffect(() => {
     let montado = true
 
-    Promise.all([obtenerDatos(), esperarEsqueleto()])
-      .then(([{ listaPedidos, patenteEncontrada }]) => {
+    obtenerDatos()
+      .then(({ listaPedidos, patenteEncontrada }) => {
         if (!montado) return
         setPedidos(listaPedidos)
         setPatente(patenteEncontrada)
         setAlerta({ mensaje: '', tipo: '' })
       })
-      .catch(async (err) => {
-        await esperarEsqueleto()
+      .catch((err) => {
         if (!montado) return
         setAlerta({
           mensaje:
@@ -255,7 +251,12 @@ export function Repartidor() {
       <main className="flex-1">
         {alerta.mensaje && (
           <div className="mx-auto max-w-2xl px-4 pt-3">
-            <BannerAlerta mensaje={alerta.mensaje} tipo={alerta.tipo} />
+            <BannerAlerta
+              mensaje={alerta.mensaje}
+              tipo={alerta.tipo}
+              variante="claro"
+              alCerrar={() => setAlerta({ mensaje: '', tipo: '' })}
+            />
           </div>
         )}
 

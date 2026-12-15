@@ -63,20 +63,40 @@ export function HistorialPedidoSeguimiento({ pedido }) {
   const eventos = construirHistorial(pedido)
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h2 className="m-0 text-base font-extrabold text-[#0A2540]">
-        Historial del Pedido (Hora Chile)
-      </h2>
+    <section className="flex h-full flex-col rounded-2xl border border-white/15 bg-[#0d2e4f]/85 p-5 text-white shadow-xl backdrop-blur-md">
+      <div className="flex items-center gap-2.5 border-b border-white/15 pb-3.5">
+        <div
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#00A8E8]/35 bg-[#00A8E8]/15 text-[#00A8E8]"
+          aria-hidden="true"
+        >
+          <svg
+            className="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
+          </svg>
+        </div>
+        <h2 className="m-0 text-base font-extrabold text-white">
+          Historial del Pedido (Hora Chile)
+        </h2>
+      </div>
 
-      <ul className="mt-3 list-none divide-y divide-slate-100 p-0">
+      <ul className="mt-4 mb-0 flex list-none flex-col gap-2.5 p-0">
         {eventos.map((ev) => (
           <li
             key={ev.id}
-            className="flex items-start justify-between gap-3 py-2.5 text-sm"
+            className="flex items-start justify-between gap-3 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-sm"
           >
-            <span className="text-slate-600">{ev.mensaje}</span>
+            <span className="text-white/75">{ev.mensaje}</span>
             {ev.fechaHora && (
-              <span className="shrink-0 font-mono text-xs text-slate-400">
+              <span className="shrink-0 font-mono text-xs text-white/75">
                 {ev.fechaHora}
               </span>
             )}

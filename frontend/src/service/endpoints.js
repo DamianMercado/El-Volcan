@@ -72,6 +72,7 @@ export const Rutas = {
   login: `${Variables.apiUrl}/auth/login`,
   registro: `${Variables.apiUrl}/auth/registro`,
   recuperarClave: `${Variables.apiUrl}/auth/recuperar-clave`,
+  perfil: `${Variables.apiUrl}/auth/perfil`,
   validarToken: `${Variables.apiUrl}/auth/validar`,
   refresh: `${Variables.apiUrl}/auth/refresh`,
   logout: `${Variables.apiUrl}/auth/logout`,
@@ -92,6 +93,8 @@ export const Rutas = {
   ventasUsuarioPaginado: (idUsuario, opciones = {}) =>
     `${Variables.apiUrl}/ventas/usuario/${idUsuario}/paginado?${construirQueryPaginacion(opciones)}`,
   venta: (id) => `${Variables.apiUrl}/ventas/${id}`,
+  seguimientoPorCodigo: (codigo) =>
+    `${Variables.apiUrl}/ventas/seguimiento/${encodeURIComponent(codigo)}`,
   ventaRepartidor: (id, repartidor) =>
     `${Variables.apiUrl}/ventas/${id}/asignar-repartidor?repartidor=${encodeURIComponent(repartidor)}`,
   ventaEntregar: (id) => `${Variables.apiUrl}/ventas/${id}/entregar`,

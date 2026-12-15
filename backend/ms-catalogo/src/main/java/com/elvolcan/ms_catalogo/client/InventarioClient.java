@@ -7,8 +7,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.util.List;
+
 @FeignClient(name = "ms-inventario")
 public interface InventarioClient {
+
+    @GetMapping("/api/v1/inventario")
+    List<InventarioExternoResponse> obtenerTodoInventario();
 
     @GetMapping("/api/v1/inventario/codigo/{codigoProducto}")
     InventarioExternoResponse obtenerStockPorCodigo(@PathVariable("codigoProducto") String codigoProducto);
