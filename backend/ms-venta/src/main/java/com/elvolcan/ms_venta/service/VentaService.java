@@ -8,6 +8,7 @@ import com.elvolcan.ms_venta.dto.response.ProductoCatalogoExternoResponse;
 import com.elvolcan.ms_venta.dto.response.VentaCompletaResponse;
 import com.elvolcan.ms_venta.dto.response.VentaResponse;
 import com.elvolcan.ms_venta.enums.EstadoVenta;
+import com.elvolcan.ms_venta.exception.AccesoPedidoRestringidoException;
 import com.elvolcan.ms_venta.exception.VentaNoEncontradaException;
 import com.elvolcan.ms_venta.mapper.VentaMapper;
 import com.elvolcan.ms_venta.model.DetalleVenta;
@@ -32,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Service
@@ -39,6 +41,8 @@ import java.util.Map;
 public class VentaService {
 
     private static final Logger log = LoggerFactory.getLogger(VentaService.class);
+    private static final String PREFIJO_REGISTRADO = "EVR";
+    private static final String PREFIJO_NO_REGISTRADO = "EVNR";
     private static final ZoneId ZONA_CHILE = ZoneId.of("America/Santiago");
     private static final DateTimeFormatter FORMATO_HISTORIAL_CHILE =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
@@ -83,6 +87,39 @@ public class VentaService {
         return ventaMapper.toResponse(venta);
     }
 
+    @Transactional
+    public VentaResponse obtenerSeguimientoPorCodigo(String codigo) {
+        String codigoLimpio = codigo != null
+                ? codigo.trim().replaceFirst("^#+", "").toUpperCase(Locale.ROOT)
+                : "";
+        if (codigoLimpio.isBlank()) {
+            throw new IllegalArgumentException("Debes ingresar un código de seguimiento válido (ej. EVNR-001)");
+        }
+
+        Venta venta = ventaRepository.findByCodigoVentaIgnoreCase(codigoLimpio)
+                .orElseThrow(() -> new VentaNoEncontradaException(
+                        "No encontramos un pedido con el código de seguimiento: " + codigoLimpio));
+
+        boolean esPedidoRegistrado = venta.getIdUsuario() != null
+                || (venta.getCodigoVenta() != null
+                && venta.getCodigoVenta().toUpperCase(Locale.ROOT).startsWith(PREFIJO_REGISTRADO + "-"));
+        if (esPedidoRegistrado) {
+            throw new AccesoPedidoRestringidoException(
+                    "Este pedido pertenece a una cuenta registrada. Inicia sesión con tu cuenta para ver su seguimiento.");
+        }
+
+        enriquecerRutaSiFalta(venta);
+        enriquecerDatosRepartidorSiFalta(venta);
+
+        VentaResponse respuesta = ventaMapper.toResponse(venta);
+        if (respuesta != null) {
+            respuesta.setRut(null);
+            respuesta.setEmail(null);
+            respuesta.setTelefono(null);
+        }
+        return respuesta;
+    }
+
     private boolean perteneceAlUsuario(Venta venta, Long idUsuarioAuth, String emailAuth) {
         if (venta == null) {
             return false;
@@ -115,6 +152,7 @@ public class VentaService {
         List<Venta> resultado = new ArrayList<>(porId.values());
         for (Venta v : resultado) {
             enriquecerRutaSiFalta(v);
+            enriquecerDatosRepartidorSiFalta(v);
         }
         resultado.sort(Comparator
                 .comparing(Venta::getFechaVenta, Comparator.nullsLast(Comparator.reverseOrder()))
@@ -124,6 +162,9 @@ public class VentaService {
 
     private void enriquecerRutaSiFalta(Venta venta) {
         if (venta == null || rutaDespachoService == null) {
+            return;
+        }
+        if (venta.getRepartidor() == null || venta.getRepartidor().isBlank()) {
             return;
         }
         if (venta.getEstadoVenta() == EstadoVenta.ENTREGADO || venta.getEstadoVenta() == EstadoVenta.CANCELADA) {
@@ -163,6 +204,66 @@ public class VentaService {
             log.warn("No se pudo calcular ruta real para venta {}: {}", venta.getCodigoVenta(), e.getMessage());
         }
         venta.setEntrega(entrega);
+    }
+
+    private void enriquecerDatosRepartidorSiFalta(Venta venta) {
+        if (venta == null || venta.getRepartidor() == null || venta.getRepartidor().isBlank()) {
+            return;
+        }
+        Map<String, Object> entregaActual = venta.getEntrega();
+        Object patenteActual = entregaActual != null ? entregaActual.get("patente_camion") : null;
+        if (patenteActual != null && !String.valueOf(patenteActual).isBlank()) {
+            return;
+        }
+        if (completarDatosRepartidor(venta)) {
+            ventaRepository.save(venta);
+        }
+    }
+
+    private boolean completarDatosRepartidor(Venta venta) {
+        if (venta == null || usuarioClient == null || venta.getRepartidor() == null || venta.getRepartidor().isBlank()) {
+            return false;
+        }
+        try {
+            List<Map<String, Object>> repartidores = usuarioClient.obtenerRepartidores();
+            if (repartidores == null || repartidores.isEmpty()) {
+                return false;
+            }
+            String nombreBuscado = venta.getRepartidor().trim().toLowerCase(Locale.ROOT);
+            for (Map<String, Object> rep : repartidores) {
+                if (rep == null) {
+                    continue;
+                }
+                String nombre = rep.get("nombre") != null ? String.valueOf(rep.get("nombre")).trim() : "";
+                String apellido = rep.get("apellido") != null ? String.valueOf(rep.get("apellido")).trim() : "";
+                String nombreCompleto = (nombre + " " + apellido).trim().toLowerCase(Locale.ROOT);
+                if (!nombreCompleto.equals(nombreBuscado)) {
+                    continue;
+                }
+                Map<String, Object> entrega = asegurarMapaEntrega(venta);
+                boolean cambiado = false;
+                Object patente = rep.get("patenteCamion");
+                if (patente != null && !String.valueOf(patente).isBlank()) {
+                    entrega.put("patente_camion", String.valueOf(patente).trim());
+                    cambiado = true;
+                } else {
+                    entrega.remove("patente_camion");
+                }
+                Object telefono = rep.get("telefono");
+                if (telefono != null && !String.valueOf(telefono).isBlank()) {
+                    entrega.put("telefono_repartidor", String.valueOf(telefono).trim());
+                    cambiado = true;
+                } else {
+                    entrega.remove("telefono_repartidor");
+                }
+                venta.setEntrega(entrega);
+                return cambiado;
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo obtener patente del repartidor '{}' desde ms-usuario: {}",
+                    venta.getRepartidor(), e.getMessage());
+        }
+        return false;
     }
 
     @Transactional
@@ -323,6 +424,38 @@ public class VentaService {
         return ventaMapper.toResponseList(ventaRepository.findByEstadoVenta(estado));
     }
 
+    String generarCodigoVenta(Long idUsuario) {
+        String prefijo = (idUsuario != null) ? PREFIJO_REGISTRADO : PREFIJO_NO_REGISTRADO;
+        String prefijoConGuion = prefijo + "-";
+        List<Venta> existentes = ventaRepository.findByCodigoVentaStartingWithIgnoreCase(prefijoConGuion);
+
+        long maxNumero = 0L;
+        if (existentes != null) {
+            for (Venta existente : existentes) {
+                String codigoExistente = existente.getCodigoVenta();
+                if (codigoExistente != null && codigoExistente.toUpperCase(Locale.ROOT).startsWith(prefijoConGuion)) {
+                    String sufijo = codigoExistente.substring(prefijoConGuion.length()).trim();
+                    try {
+                        long numero = Long.parseLong(sufijo);
+                        if (numero > maxNumero) {
+                            maxNumero = numero;
+                        }
+                    } catch (NumberFormatException ignored) {
+                        // Ignorar códigos con sufijo no numérico
+                    }
+                }
+            }
+        }
+
+        long siguiente = maxNumero + 1L;
+        String candidato = String.format(Locale.ROOT, "%s-%03d", prefijo, siguiente);
+        while (ventaRepository.existsByCodigoVentaIgnoreCase(candidato)) {
+            siguiente++;
+            candidato = String.format(Locale.ROOT, "%s-%03d", prefijo, siguiente);
+        }
+        return candidato;
+    }
+
     @Transactional
     public VentaResponse crearVenta(VentaRequest request) {
         log.info("Generando nueva venta para cliente: {}", request.getCliente());
@@ -336,7 +469,7 @@ public class VentaService {
         }
 
         Venta venta = Venta.builder()
-                .codigoVenta("EV-" + (100 + ventaRepository.count() + 1))
+                .codigoVenta(generarCodigoVenta(request.getIdUsuario()))
                 .idUsuario(request.getIdUsuario())
                 .cliente(request.getCliente())
                 .rut(request.getRut())
@@ -353,7 +486,7 @@ public class VentaService {
                 .items(new ArrayList<>())
                 .build();
 
-        actualizarRutaReal(venta, false);
+        asegurarMapaEntrega(venta);
         registrarEventoAuditoria(
                 venta,
                 "Pedido " + venta.getCodigoVenta() + " registrado por " + (venta.getCliente() != null ? venta.getCliente() : "Cliente"),
@@ -434,6 +567,7 @@ public class VentaService {
         venta.setRepartidor(nombreRepartidor);
         venta.setEstadoVenta(EstadoVenta.EN_RUTA);
         actualizarRutaReal(venta, true);
+        completarDatosRepartidor(venta);
         registrarEventoAuditoria(venta, "Estado de despacho actualizado a: en_camino", "en_camino");
         return ventaMapper.toResponse(ventaRepository.save(venta));
     }

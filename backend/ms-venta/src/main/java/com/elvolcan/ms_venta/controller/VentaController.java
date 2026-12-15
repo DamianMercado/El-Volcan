@@ -39,6 +39,12 @@ public class VentaController {
         return ResponseEntity.ok(ventaService.obtenerTodas());
     }
 
+    @GetMapping("/seguimiento/{codigo}")
+    @Operation(summary = "Consultar seguimiento público de un pedido por código de seguimiento sin iniciar sesión")
+    public ResponseEntity<VentaResponse> obtenerSeguimientoPublico(@PathVariable String codigo) {
+        return ResponseEntity.ok(ventaService.obtenerSeguimientoPorCodigo(codigo));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Obtener venta por ID")
     public ResponseEntity<VentaResponse> obtenerPorId(
