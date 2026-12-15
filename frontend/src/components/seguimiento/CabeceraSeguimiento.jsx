@@ -10,6 +10,7 @@ const obtenerDireccionCompleta = (pedido) => {
 const obtenerInfoEstadoPrincipal = (pedido) => {
   const estado = String(pedido?.estado || 'Pendiente').toLowerCase()
   const entrega = pedido?.entrega || {}
+  const tieneRepartidor = Boolean(String(pedido?.repartidor || '').trim())
 
   if (estado === 'entregado') {
     return {
@@ -31,6 +32,16 @@ const obtenerInfoEstadoPrincipal = (pedido) => {
     }
   }
 
+  if (!tieneRepartidor) {
+    return {
+      titulo: 'Tu pedido ha sido recibido',
+      tiempoValor: 'Por asignar',
+      tiempoDetalle: 'Esperando repartidor asignado',
+      pasoActual: 1,
+      esCancelada: false,
+    }
+  }
+
   if (estado === 'en ruta') {
     const tieneMin = entrega.tiempo_estimado_min != null
     const tieneDist = entrega.distancia_km != null
@@ -49,11 +60,11 @@ const obtenerInfoEstadoPrincipal = (pedido) => {
   const tieneDist = entrega.distancia_km != null
   return {
     titulo: 'Tu pedido ha sido recibido',
-    tiempoValor: tieneMin ? `~${entrega.tiempo_estimado_min} min` : 'Pendiente',
+    tiempoValor: tieneMin ? `~${entrega.tiempo_estimado_min} min` : 'En preparación',
     tiempoDetalle: tieneDist
       ? `A ${entrega.distancia_km} km de distancia`
-      : 'En preparación en planta',
-    pasoActual: pedido?.repartidor ? 2 : 1,
+      : 'Repartidor asignado en planta',
+    pasoActual: 2,
     esCancelada: false,
   }
 }
@@ -124,25 +135,25 @@ export function CabeceraSeguimiento({ pedido }) {
   ]
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section className="rounded-2xl border border-white/15 bg-[#0A2540]/90 p-6 shadow-2xl backdrop-blur-md">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#00A8E8]">
               SEGUIMIENTO DE DESPACHO EN VIVO
             </span>
-            <span className="rounded-full bg-slate-100 px-3 py-0.5 text-xs font-bold text-[#0A2540]">
+            <span className="rounded-full border border-[#00A8E8]/35 bg-[#00A8E8]/15 px-3 py-0.5 text-xs font-bold text-[#00A8E8]">
               Pedido #{pedido.codigo}
             </span>
           </div>
 
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#0A2540] sm:text-3xl">
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
             {info.titulo}
           </h1>
 
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-white/70">
             Dirección de entrega:{' '}
-            <strong className="font-semibold text-slate-800">
+            <strong className="font-semibold text-white">
               {direccionCompleta}
             </strong>
             {pedido.fechaHoraChile && (
@@ -155,9 +166,9 @@ export function CabeceraSeguimiento({ pedido }) {
         </div>
 
         {/* Tarjeta Tiempo Estimado */}
-        <div className="flex shrink-0 items-center gap-3.5 rounded-2xl border border-blue-100 bg-[#f4f8ff] px-5 py-3.5">
+        <div className="flex shrink-0 items-center gap-3.5 rounded-2xl border border-[#00A8E8]/35 bg-[#00A8E8]/10 px-5 py-3.5">
           <div
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#2358b9] text-white shadow-sm"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#00A8E8]/40 bg-[#00A8E8]/20 text-[#00A8E8] shadow-sm"
             aria-hidden="true"
           >
             <svg
@@ -172,13 +183,13 @@ export function CabeceraSeguimiento({ pedido }) {
             </svg>
           </div>
           <div>
-            <p className="m-0 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+            <p className="m-0 text-[11px] font-bold uppercase tracking-wider text-white/75">
               TIEMPO ESTIMADO
             </p>
-            <p className="m-0 text-2xl font-extrabold leading-tight text-[#1e4bb8]">
+            <p className="m-0 text-2xl font-extrabold leading-tight text-white">
               {info.tiempoValor}
             </p>
-            <p className="m-0 text-xs font-medium text-[#2358b9]">
+            <p className="m-0 text-xs font-medium text-[#00A8E8]">
               {info.tiempoDetalle}
             </p>
           </div>
@@ -187,7 +198,7 @@ export function CabeceraSeguimiento({ pedido }) {
 
       {/* Stepper de 4 Etapas */}
       <div
-        className="mt-6 grid grid-cols-1 gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-4"
+        className="mt-6 grid grid-cols-1 gap-4 border-t border-white/15 pt-5 sm:grid-cols-2 lg:grid-cols-4"
         aria-label="Progreso del despacho"
       >
         {pasos.map((paso) => {
@@ -201,15 +212,15 @@ export function CabeceraSeguimiento({ pedido }) {
               ? 'bg-[#2358b9] text-white animacion-respiracion-azul'
               : esCancelado
                 ? 'bg-red-600 text-white animacion-respiracion-rojo'
-                : 'bg-slate-200/80 text-slate-500'
+                : 'border border-white/20 bg-white/10 text-white/55'
 
           const claseSubtitulo = esActivo
-            ? 'font-medium text-[#2358b9]'
+            ? 'font-medium text-[#00A8E8]'
             : esCompletado && paso.esActual
-              ? 'font-medium text-emerald-600'
+              ? 'font-medium text-emerald-400'
               : esCancelado
-                ? 'font-medium text-red-600'
-                : 'text-slate-400'
+                ? 'font-medium text-red-400'
+                : 'text-white/55'
 
           return (
             <div key={paso.numero} className="flex items-center gap-3">
@@ -235,7 +246,7 @@ export function CabeceraSeguimiento({ pedido }) {
                 )}
               </div>
               <div className="min-w-0">
-                <p className="m-0 text-sm font-bold text-[#0A2540]">
+                <p className="m-0 text-sm font-bold text-white">
                   {paso.titulo}
                 </p>
                 <p className={`m-0 text-xs ${claseSubtitulo}`}>
